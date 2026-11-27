@@ -1,0 +1,31 @@
+#!/bin/bash
+#
+# pager-emu - run a MIPS Pager binary on this host under qemu-user.
+#
+# Uses the rootless podman image "pager-qemu" (pager-xgcc plus Debian's
+# qemu-user-static). One-time setup:
+#   printf 'FROM localhost/pager-xgcc\nRUN apt-get update && apt-get install -y --no-install-recommends qemu-user-static\n' \
+#     | podman build -t pager-qemu -
+#
+# Usage: tools/pager-emu <binary> [args...]
+#   The repo is mounted at its own path. Set PAGER_EMU_DIR to mount (and
+#   start in) one more directory, e.g. for output files.
+#
+# Meant for the headless DOOM build (make ... HEADLESS=1), which needs no
+# framebuffer or input devices and dumps frames as PPM:
+#   PAGER_EMU_DIR=/tmp/out tools/pager-emu build/doomgeneric/doomgeneric/doomgeneric-hl \
+#       -iwad doom1.wad -nosound -timedemo demo1 -dump 100,300
+#
+set -e
+R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+extra=()
+wd="$PWD"
+if [ -n "$PAGER_EMU_DIR" ]; then
+    extra=(-v "$PAGER_EMU_DIR:$PAGER_EMU_DIR:z")
+    wd="$PAGER_EMU_DIR"
+fi
+# --init + no core files: a crashing guest otherwise leaves qemu hanging as
+# PID 1. -cpu 24KEc is the Pager's MT7628 core (qemu's default MIPS CPU
+# rejects some of what -march=24kec emits). PAGER_EMU_TIMEOUT (seconds, default 300) bounds the run.
+exec podman run --rm --init --ulimit core=0 -v "$R:$R:z" "${extra[@]}" -w "$wd" pager-qemu \
+    timeout -s KILL "${PAGER_EMU_TIMEOUT:-300}" qemu-mipsel-static -cpu 24KEc "$@"

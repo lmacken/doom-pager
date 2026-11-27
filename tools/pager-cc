@@ -1,0 +1,54 @@
+#!/bin/bash
+#
+# pager-cc - MIPS cross-compiler for hosts that can't run the x86-64 OpenWrt
+# SDK (e.g. aarch64 without qemu-user binfmt).
+#
+# Runs Debian's mipsel-linux-gnu-gcc inside a rootless podman container
+# ("pager-xgcc"), but compiles and links against the OpenWrt SDK's musl
+# soft-float sysroot, so the output is a static binary equivalent in ABI to
+# what the SDK toolchain produces (mipsel 24KEc, soft-float, musl).
+#
+# Usage: tools/pager-cc [gcc args...]        (paths must be inside the repo)
+#        tools/pager-cc --make [make args...] (run make with CC=this compiler)
+#
+# One-time setup:
+#   printf 'FROM docker.io/library/debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu make binutils-mipsel-linux-gnu\n' \
+#     | podman build -t pager-xgcc -
+#
+# NOTE: this is GCC 12.2, not the SDK's 13.3 the release build is tuned and
+# PGO-profiled for. Fine for tools and functional testing; do release and
+# benchmark builds with the real SDK (build.sh).
+#
+set -e
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [ -z "$PAGER_CC_INSIDE" ]; then
+    exec podman run --rm -e PAGER_CC_INSIDE=1 -v "$ROOT:$ROOT:z" -w "$PWD" \
+        pager-xgcc "$ROOT/tools/pager-cc" "$@"
+fi
+
+TC="$ROOT/build/openwrt-sdk/staging_dir/toolchain-mipsel_24kc_gcc-13.3.0_musl"
+GCCLIB="$TC/lib/gcc/mipsel-openwrt-linux-musl/13.3.0"
+
+if [ "$1" = "--make" ]; then
+    shift
+    exec make CC="$ROOT/tools/pager-cc" "$@"
+fi
+
+link=1
+for a in "$@"; do
+    case "$a" in -c|-S|-E|-M|-MM) link=0 ;; esac
+done
+
+CFLAGS=(-EL -msoft-float -nostdinc
+        -isystem "$(mipsel-linux-gnu-gcc -print-file-name=include)"
+        -isystem "$TC/include")
+
+if [ "$link" = 1 ]; then
+    exec mipsel-linux-gnu-gcc "${CFLAGS[@]}" -nostdlib -static -no-pie \
+        "$TC/lib/crt1.o" "$TC/lib/crti.o" "$@" \
+        -L"$TC/lib" -L"$GCCLIB" \
+        -Wl,--start-group -lc -lgcc -lgcc_eh -Wl,--end-group "$TC/lib/crtn.o"
+else
+    exec mipsel-linux-gnu-gcc "${CFLAGS[@]}" "$@"
+fi
