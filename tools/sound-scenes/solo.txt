@@ -1,0 +1,16 @@
+# single effects, one after another, at the level of a sound next to the player
+0    sfx 0 pistol 64
+450  sfx 0 pistol 64
+1000 sfx 1 shotgn 64
+2100 sfx 2 doropn 64
+3300 sfx 3 itemup 64
+3800 sfx 3 wpnup 64
+4500 sfx 4 bgsit1 64
+5600 sfx 5 firsht 64
+6100 sfx 6 firxpl 64
+6800 sfx 7 plpain 64
+7500 sfx 0 podth1 64
+8400 sfx 1 barexp 64
+9600 sfx 2 swtchn 64
+10100 sfx 3 dorcls 64
+11200 end

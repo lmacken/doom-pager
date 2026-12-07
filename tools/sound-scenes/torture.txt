@@ -1,0 +1,21 @@
+# what a game session does to the music module
+0     musvol 64
+0     music D_INTRO 0
+2500  musstop
+2600  music D_E1M1 1
+4000  sfx 0 pistol 64
+5000  pause
+5200  sfx 1 swtchn 64
+6000  resume
+7000  musvol 120
+8000  musvol 8
+9000  musvol 64
+9500  music D_E1M2 1
+11000 pause
+11500 musstop
+11600 music D_INTER 1
+11700 resume
+13000 musstop
+13500 sfx 2 pistol 64
+14500 music D_VICTOR 1
+16000 end

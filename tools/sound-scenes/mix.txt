@@ -1,0 +1,275 @@
+# from demo1.trace, tics 35-455
+0 musvol 64
+0 music D_E1M1 1
+342 sfx 0 posit3 59
+600 vol 0 58
+628 vol 0 59
+657 vol 0 58
+714 sfx 1 itemup 64
+714 sfx 2 bgsit2 29
+742 vol 2 30
+742 sfx 3 bgsit2 18
+771 vol 0 57
+771 vol 3 19
+800 vol 0 58
+800 vol 3 18
+857 vol 0 57
+857 vol 3 19
+885 vol 0 58
+885 vol 3 18
+942 vol 0 57
+942 vol 3 19
+971 vol 0 58
+971 vol 3 18
+1000 vol 0 57
+1057 vol 2 29
+1085 vol 2 30
+1114 vol 2 29
+1257 vol 0 56
+1314 sfx 1 posit2 1
+1342 sfx 4 bgsit1 29
+1371 vol 4 30
+1428 sfx 0 pistol 64
+1457 vol 3 19
+1485 sfx 5 popain 56
+1514 sfx 6 doropn 31
+1571 vol 1 2
+1628 vol 3 20
+1657 vol 2 30
+1657 vol 6 32
+1685 vol 1 3
+1685 vol 5 57
+1714 vol 2 31
+1714 vol 3 21
+1742 vol 3 22
+1742 vol 4 31
+1742 vol 5 58
+1771 vol 1 4
+1771 vol 2 32
+1771 vol 5 59
+1771 vol 6 33
+1800 vol 3 23
+1800 vol 4 32
+1828 vol 1 5
+1828 vol 2 33
+1828 vol 3 24
+1828 vol 5 60
+1828 stop 0
+1828 sfx 0 pistol 64
+1857 vol 2 34
+1857 vol 6 34
+1885 vol 1 6
+1885 vol 2 35
+1885 vol 3 25
+1885 vol 4 33
+1885 vol 5 61
+1914 vol 1 7
+1914 vol 3 26
+1914 vol 6 35
+1914 stop 2
+1914 sfx 2 bgact 36
+1942 vol 4 34
+1942 vol 5 62
+1971 vol 1 8
+1971 vol 2 37
+1971 vol 3 28
+1971 vol 6 36
+2000 vol 2 38
+2000 vol 4 35
+2000 vol 5 63
+2028 vol 1 9
+2028 vol 2 39
+2028 vol 3 29
+2028 vol 6 37
+2057 vol 1 10
+2057 vol 3 30
+2057 vol 4 36
+2057 vol 5 64
+2085 vol 2 40
+2085 vol 6 38
+2114 vol 1 11
+2114 vol 2 41
+2114 vol 3 31
+2114 vol 4 37
+2114 stop 5
+2114 sfx 5 shotgn 64
+2142 vol 1 12
+2142 vol 3 32
+2142 vol 6 39
+2171 vol 2 42
+2200 vol 2 43
+2200 vol 4 38
+2228 vol 1 13
+2228 stop 0
+2228 sfx 0 pistol 64
+2257 vol 6 40
+2285 vol 1 14
+2285 vol 2 44
+2314 vol 4 39
+2314 stop 5
+2314 sfx 3 podth3 64
+2342 vol 2 45
+2400 vol 4 40
+2400 vol 6 41
+2428 vol 2 46
+2428 stop 2
+2428 sfx 1 bgact 46
+2485 vol 4 41
+2542 vol 1 47
+2571 vol 4 42
+2600 vol 6 42
+2628 vol 1 48
+2628 stop 0
+2628 sfx 0 pistol 64
+2657 vol 1 49
+2657 vol 6 43
+2714 vol 1 50
+2742 vol 1 51
+2742 vol 6 44
+2800 vol 1 52
+2828 vol 1 53
+2857 vol 1 54
+2857 sfx 2 wpnup 64
+2885 vol 1 55
+2914 vol 1 56
+2942 vol 1 57
+2971 vol 1 58
+3000 vol 1 59
+3057 vol 1 60
+3114 vol 1 61
+3171 vol 1 62
+3228 vol 1 63
+3314 vol 1 64
+3657 sfx 0 posact 30
+3771 vol 0 31
+3885 vol 0 32
+4000 sfx 1 shotgn 64
+4028 vol 0 33
+4114 sfx 2 bgdth1 64
+4142 vol 0 34
+4171 sfx 3 bgact 54
+4371 vol 0 35
+4457 vol 3 53
+4485 vol 0 36
+4628 vol 3 52
+4714 vol 3 53
+4800 vol 3 52
+5057 sfx 0 shotgn 64
+5142 sfx 1 barexp 63
+5228 vol 1 62
+5342 vol 1 61
+5457 vol 1 60
+5485 sfx 2 firsht 64
+5571 sfx 3 posact 28
+5685 vol 3 29
+5714 stop 2
+5714 sfx 2 firxpl 64
+5742 vol 1 59
+5742 vol 3 28
+5771 vol 3 29
+5828 stop 0
+5828 sfx 0 plpain 64
+6000 stop 1
+6028 vol 3 30
+6114 stop 0
+6114 sfx 0 shotgn 64
+6171 stop 2
+6200 vol 3 31
+6228 sfx 1 bgdth1 64
+6285 vol 3 32
+6285 sfx 2 itemup 64
+6371 vol 3 33
+6400 vol 3 34
+6457 vol 3 35
+6457 stop 2
+6457 sfx 2 itemup 64
+6514 vol 3 36
+6542 vol 3 37
+6657 stop 2
+6657 sfx 2 itemup 64
+6771 sfx 3 dorcls 50
+7142 sfx 0 posit2 9
+7171 vol 0 10
+7200 vol 0 9
+7228 vol 3 49
+7257 stop 0
+7257 sfx 0 posact 9
+7285 vol 3 48
+7314 vol 0 8
+7342 vol 3 47
+7371 vol 0 7
+7400 vol 3 46
+7428 sfx 1 pistol 53
+7457 vol 0 6
+7485 vol 3 45
+7514 sfx 2 shotgn 64
+7542 vol 3 44
+7542 sfx 4 dmpain 58
+7600 vol 0 5
+7600 vol 4 59
+7600 sfx 5 pistol 48
+7600 sfx 6 podth1 63
+7628 vol 0 6
+7628 vol 4 58
+7657 vol 3 43
+7685 vol 0 5
+7685 vol 4 59
+7742 vol 0 6
+7742 vol 4 60
+7771 vol 6 64
+7800 vol 0 5
+7800 vol 4 61
+7857 vol 0 6
+7857 vol 4 62
+7914 vol 0 5
+7914 vol 1 54
+7914 vol 3 42
+7914 vol 4 63
+7971 vol 0 6
+7971 vol 4 64
+8000 vol 0 5
+8057 vol 5 47
+8085 vol 5 48
+8142 vol 0 4
+8228 vol 0 3
+8342 stop 4
+8342 sfx 0 sgtatk 64
+9428 sfx 0 pistol 64
+9657 sfx 1 doropn 43
+9657 sfx 2 sgtatk 64
+9800 vol 1 44
+9828 stop 0
+9828 sfx 0 pistol 64
+9857 stop 2
+9857 sfx 2 dmpain 64
+9914 stop 2
+9914 sfx 2 sgtatk 64
+9971 vol 1 45
+10057 vol 1 46
+10228 stop 0
+10228 sfx 0 pistol 64
+10628 stop 0
+10628 sfx 0 pistol 64
+10657 stop 2
+10657 sfx 2 dmpain 64
+10885 vol 1 47
+10942 stop 2
+10942 sfx 1 sgtatk 64
+11028 stop 0
+11028 sfx 0 pistol 64
+11028 sfx 2 pistol 64
+11057 stop 1
+11057 sfx 1 dmpain 64
+11142 stop 0
+11142 sfx 0 plpain 64
+11171 stop 1
+11171 sfx 1 sgtatk 64
+11428 stop 0
+11428 sfx 0 pistol 64
+11457 stop 1
+11457 sfx 1 dmpain 64
+11514 stop 1
+11514 sfx 1 sgtatk 64
+11828 stop 0
+11828 sfx 0 pistol 64
+12000 end

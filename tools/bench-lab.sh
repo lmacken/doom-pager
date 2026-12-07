@@ -15,19 +15,33 @@
 # For each variant: frames per second that reached the panel, the panel
 # push time, the game's own work per frame, and how evenly game tics were
 # spread over frames. Then an uncapped run for raw render speed.
-# Raw per-second logs stay on the Pager as /tmp/bench-lab-fps<N>.log.
+# Raw per-second logs stay on the Pager as /tmp/bench-lab-fps<N>.log, N
+# counting the runs in the order they are listed (not the lab's number).
 #
 # Usage: tools/bench-lab.sh [--results] [user@host]   (default root@172.16.52.1)
 #        install first: tools/install-lab-payloads.sh
 #
+R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$R/tools/pager-lib.sh"
 RESULTS=0
 [ "$1" = "--results" ] && { RESULTS=1; shift; }
 HOST="${1:-root@172.16.52.1}"
 SSH="ssh -o BatchMode=yes -o ConnectTimeout=8"
 
+pager_reachable "$HOST" || { echo "Cannot reach $HOST." >&2; exit 1; }
+
 if [ $RESULTS = 1 ]; then
     $SSH "$HOST" '[ -f /tmp/bench-lab.done ] || echo "(still running)"; cat /tmp/bench-lab.out 2>/dev/null || echo "no results on the Pager (they are lost on reboot)"'
     exit
+fi
+
+# before the warning and the wait, not after (the script on the Pager
+# checks again as it starts)
+if pager_busy "$HOST"; then
+    echo "DOOM is running on the Pager - quit it first." >&2; exit 1
+fi
+if [ "$($SSH "$HOST" 'ps w | grep -c "[b]ench-lab-remote"')" != 0 ]; then
+    echo "A benchmark is still running on the Pager (tools/bench-lab.sh --results shows it)." >&2; exit 1
 fi
 
 echo "This blanks the Pager's screen for about five minutes. Starting in 5 seconds (Ctrl-C to cancel)..."
@@ -37,10 +51,11 @@ $SSH "$HOST" 'cat > /tmp/bench-lab-remote.sh' <<'EOF' || { echo "Cannot reach $H
 #!/bin/sh
 G=/root/payloads/user/games; B=$G/doom-lab-1
 finish() { touch /tmp/bench-lab.done; }
-if [ "$(ps | grep -E -c "[d]oom-native|[d]oom-320|[.]/doomgeneric")" != 0 ]; then
+# the same list as PAGER_BUSY_PATTERN in tools/pager-lib.sh
+if [ "$(ps w | grep -E -c "[d]oomgeneric|[d]oom-native|[d]oom-320|[d]oom-snd|[s]ndlab|[g]ames/doom[^ ]*/payload")" != 0 ]; then
     echo "DOOM is running; not starting."; finish; exit 1
 fi
-W=$(ls $B/*.wad $G/doom-feel-a/*.wad $G/doom/*.wad 2>/dev/null | head -1)
+W=$(ls $B/*.wad $G/doom/*.wad 2>/dev/null | head -1)
 [ -n "$W" ] || { echo "no WAD found"; finish; exit 1; }
 
 restore() {
@@ -81,18 +96,20 @@ run() {
                    l, rc, panel / n, mn, push / n, work / n, 100 * t1 / tot, 100 * t2 / tot, n
         }' /tmp/doom-fps.log
 }
-run "1 Old"              doom-320    -nosectorinterp
-run "2 Old smooth"       doom-320    -nosectorinterp -smoothscale
-run "3 Native 90"        doom-native -fov 90 -nosectorinterp
-run "4 Native wide"      doom-native -nosectorinterp
-run "5 Doors"            doom-native
-run "6 Light"            doom-native -smoothlight
-run "8 Dither"           doom-native -dither
-run "9 Blur"             doom-native -motionblur
-run "5 at 328 rows"      doom-native -rows 328
-[ -x ./doom-native-pgo ] && run "5 Doors, PGO build" doom-native-pgo
+# the variants as tools/make-lab-payloads.sh has them: with the status bar
+# and DOOM's own sky, which were the defaults when they were compared
+OLD="-sbar stretch -sky vanilla"
+run "1 Old"              doom-320    -nosectorinterp $OLD
+run "2 Old smooth"       doom-320    -nosectorinterp -smoothscale $OLD
+run "3 Native 90"        doom-native -fov 90 -nosectorinterp $OLD
+run "4 Native wide"      doom-native -nosectorinterp $OLD
+run "5 Doors"            doom-native $OLD
+run "8 Dither"           doom-native -dither $OLD
+run "5 at 328 rows"      doom-native -rows 328 $OLD
+[ -x ./doom-native-pgo ] && run "5 Doors, PGO build" doom-native-pgo $OLD
+run "Default (HUD, sky)" doom-native
 grep -h "Gameplay\|field of view\|Present" /tmp/bench-lab-run5.txt | head -4
-echo "(exit 124 = stopped by the 16 s timer, as intended. Lab 7 differs only while a turn key is held, so it is not listed.)"
+echo "(exit 124 = stopped by the 16 s timer, as intended.)"
 
 # raw render speed, not waiting for the panel; each run is cut off after 75 s
 unc() {

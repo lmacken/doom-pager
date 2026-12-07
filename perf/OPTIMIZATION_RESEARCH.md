@@ -625,8 +625,8 @@ object segfaults at startup.
 
 **Early copy (game thread writes the next frame into the fb during the
 previous push) is a dead end:** 24.2 vs 25.2 fps. fb deferred-io holds its
-lock for the whole push, so the copy's page faults block until it ends. Kept
-as opt-in `-earlycopy`. Full screen is therefore fixed at ~25 fps (39.5 ms =
+lock for the whole push, so the copy's page faults block until it ends. The
+`-earlycopy` option was removed in the 2026-11-27 cleanup. Full screen is therefore fixed at ~25 fps (39.5 ms =
 37.5 ms push + ~2 ms copy/faults).
 
 **Toolchain:** OpenWrt 24.10.8 is the newest 24.10 SDK and still ships GCC
@@ -666,9 +666,9 @@ functional builds; release/benchmark builds still want the SDK's GCC 13.3 + PGO.
 
 **Status: correctness verified under emulation; frame rate and cost measured
 on the Pager (17.7); judged by eye there, and native wide chosen.** The
-source is on branch `fps-rendering` of doomgeneric-pager (two commits on top
-of `pager`; `build.sh` still builds `pager`, and the native build needs
-`HIRES=1`). The sound and music code of section 16 is not on that branch.
+source is on branch `fps-rendering` of doomgeneric-pager (eight commits on top
+of `pager`, see 17.10; `build.sh` still builds `pager`). Native is the
+default build there; `HIRES=0` gives 320x200. The sound and music code of section 16 is not on that branch.
 
 The Pager dropped off USB during the
 first on-device benchmark and was not reachable again that night (the host
@@ -729,11 +729,11 @@ figures in 17.7).
 |---|---|---|---|
 | Doors, lifts, crushers and scrolling walls interpolated | `-nosectorinterp` to disable | on | Port of Crispy Doom / [AM] |
 | Interpolation fraction measured from the tic the game state stands at | - | on | **Bug fix.** The clock's phase within a tic wraps when the clock crosses a tic between game logic and drawing; the frame was then drawn almost a tic in the past (a backwards hitch). Trace before: per-frame turn 5.04, 5.04, 1.53, 8.56; after: sd 0.03 deg. Single player; net games keep the old method |
-| Turn the view every frame while a turn key is held | `-fastturn` | off | The ticcmd is handed what the view already showed. Single player, no demo. Honest expectation: saves about half a tic (14 ms) on an ~80 ms pipeline |
-| Finer light levels | `-smoothlight` | off | Crispy's paletted mode: 32 sector light levels, 8x finer floor distance steps. Still 32 colormaps, so the effect is subtle |
+| Turn the view every frame while a turn key is held | `-fastturn` | removed 2026-11-27 | The ticcmd is handed what the view already showed. Single player, no demo. Honest expectation: saves about half a tic (14 ms) on an ~80 ms pipeline |
+| Finer light levels | `-smoothlight` | removed 2026-11-27 | Crispy's paletted mode: 32 sector light levels, 8x finer floor distance steps. Still 32 colormaps, so the effect is subtle |
 | Blended stretch (320x200 build, or `-rows`) | `-smoothscale` | off | 3-level bilinear in RGB565 |
 | Ordered dither to RGB565 | `-dither` | off | 2x2 Bayer, four palette copies, no per-pixel cost |
-| Frame blending | `-motionblur` | off | Experiment; expected to look smeary |
+| Frame blending | `-motionblur` | removed 2026-11-27 | Experiment; expected to look smeary |
 | Demo name kept in a `static` | - | - | **Bug fix (old, from doomgeneric).** `D_DoomMain` returns here, so the local buffer `G_DeferedPlayDemo`/`G_TimeDemo` pointed at was dead by the time the demo ended: `-playdemo` to completion died in `W_GetNumForName: not found` and a recursive `I_Error`. `-timedemo` reads the same pointer at start and only worked by luck of stack layout |
 
 The blit moved out of `doomgeneric_linuxvt.c` into `pager_blit.c`, shared
@@ -755,7 +755,9 @@ with the test backend. The old compile-time blit switches
 
 ### 17.5 DOOM Lab payloads
 
-`tools/make-lab-payloads.sh` generates nine payloads sharing two binaries
+`tools/make-lab-payloads.sh` generated nine payloads at this point (10-11,
+the status bar, 12-14, the sky, and 15, the extras, came later: 17.8, 17.11,
+17.13), sharing two binaries
 (`doom-320`, `doom-native`, also in `perf/variants-native/`, with the PGO
 build and the headless test builds);
 `tools/install-lab-payloads.sh` copies them over (files only).
@@ -767,13 +769,15 @@ build and the headless test builds);
 | 3 Native 90 | native | `-fov 90 -nosectorinterp` | sharpness alone |
 | 4 Native wide | native | `-nosectorinterp` | proportions / field of view |
 | 5 Doors | native | (defaults) | door and lift interpolation |
-| 6 Light | native | `-smoothlight` | vs 5 |
-| 7 Turn | native | `-fastturn` | vs 5 |
+| 6 Light | native | `-smoothlight` | vs 5 (dropped 2026-11-27) |
+| 7 Turn | native | `-fastturn` | vs 5 (dropped 2026-11-27) |
 | 8 Dither | native | `-dither` | vs 5 |
-| 9 Blur | native | `-motionblur` | vs 5 |
+| 9 Blur | native | `-motionblur` | vs 5 (dropped 2026-11-27) |
 
 All start on E1M2 at skill 2 with sound off and leave
-`/tmp/doom-fps-labN.log`.
+`/tmp/doom-fps-labN.log`. Since the HUD and the linear sky became the
+defaults, these variants pass `-sbar stretch -sky vanilla`, to stay what
+they were when they were compared.
 
 ### 17.6 Not done
 
@@ -853,6 +857,878 @@ Reading:
   do with the earlier drop-off, are unknown; that night's kernel log was
   lost with the restart.
 
+### 17.8 Status bar at native size, and an overlay HUD (2026-11-26)
+
+After 17.7 the 3D view was native but the status bar was still the 320x32
+art stretched 1.5x across. Two alternatives, selected with `-sbar <mode>`
+(`v_video.c`, `st_stuff.c`), both taken from Crispy Doom, which shares this
+port's Chocolate ancestry (its widescreen status bar and "Crispy HUD";
+Woof has the same ideas behind `hud_anchoring` and `st_solidbackground`):
+
+| Mode | What | View rows |
+|---|---|---|
+| `stretch` (the default until 2026-11-28, see below) | bar scaled to the full width, as before | 187 |
+| `1x` | bar at one art pixel per panel pixel, centred, the border flat and its bottom bevel either side | 190 |
+| `hud` | no bar: health and armour bottom left, ammo and keys bottom right, drawn over a full-height view every frame | 222 |
+
+- Mechanism: `V_UseShiftLayout(x, y)` swaps the 2D coordinate tables for a
+  1:1 mapping shifted by (x, y) and clamped to the buffer, so the unchanged
+  status bar widgets land wherever they are wanted; `st_overlay` skips their
+  erase-from-backing-screen step when there is no bar under them.
+- HUD numbers carry no labels, so they are told apart by colour: health red,
+  armour green or blue by armour type, ammo gold (`V_SetTranslation` moves
+  the digits' red ramp, palette 176-191).
+- In `hud` mode screen size 10 is the HUD, 11 is a clean full screen, and
+  the automap brings the centred bar back.
+- Checked under emulation only: default mode byte-identical to the build
+  tested in 17.7 (demo frames and a scripted run through automap, screen
+  sizes and the menu); both new modes through the same script; demos 1-3 to
+  their exact tic counts. In the 320x200 build `1x` is identical to
+  `stretch`.
+- On the Pager as Lab 10 (`-sbar 1x`) and Lab 11 (`-sbar hud`). Not timed
+  there yet; `hud` draws 19% more view rows.
+- Not done: menus and messages are still stretched; no translucency; the
+  PGO binary predates this and has no `-sbar`.
+- **2026-11-28: `hud` is now the default** (`v_barmode` in `v_video.c`), in
+  both builds; `-sbar stretch` and `-sbar 1x` bring the bar back. It had
+  been an option only, so every payload that did not pass it (the sound
+  test ones among them) still showed the stretched bar. Checked headless:
+  the default's frames are those of `-sbar hud` in the native and the
+  320x200 build, and DEMO1 plays as before. Uncommitted. The lab payloads'
+  descriptions ("Lab 5 + ...") describe their own older binaries.
+
+
+### 17.9 Wall precision fixes: ported, measured, left out (2026-11-26)
+
+Tried and removed again; the code is kept as
+`perf/results/lab-2026-11-26/wallfix-not-adopted.patch` (applies on top of
+the status bar work of 17.8). `-wallfix` turned on three fixes ported from Crispy Doom
+(which credits PrBoom+ and MBF): the "WiggleHack" wall-edge rescaler
+(`R_FixWiggle`, `r_segs.c`), wall distance and texture offset taken from
+coordinates instead of table angles ("long wall wobble", `R_StoreWallRange`),
+and slime-trail removal on rendering-only vertex positions
+(`P_RemoveSlimeTrails`, `p_setup.c`). With the switch off, 218 native frames
+and 3 at 320x200 are byte-identical to the build tested in 17.7; with it on,
+demos 1-3 still reach their exact tic counts.
+
+**It changes nothing a person can see at 480x222.**
+
+- Stills, 218 frames across the three shareware demos: every frame differs
+  in 2-9% of its pixels, all of it wall texture shifted by about a texel.
+  No slime trail appeared in any of them.
+- Motion, measured with a temporary instrumented build
+  (`perf/results/lab-2026-11-26/wallstats-instrumentation.patch`): for each
+  wall drawn, vanilla's texture offset minus the exact one, and how far that
+  error jumps between consecutive tics - the wobble - converted to screen
+  pixels with the wall's largest scale (an upper estimate).
+
+| Demos | Frames | Wobble, median | 99% | Frames with a jump >= 1 px | >= 2 px |
+|---|---:|---:|---:|---:|---:|
+| DOOM shareware 1-3 | 10,987 | 0.18 px | 0.41-0.68 | 0.2-0.6% | <= 0.1% |
+| DOOM II 1-3 | 7,668 | 0.18-0.19 px | 0.33-0.38 | <= 0.1% | 0% |
+| Plutonia 1-3 | 16,539 | 0.19-0.22 px | 0.46-0.49 | 0.1-0.4% | <= 0.1% |
+
+- A wall reaches vanilla's scale limit (the case the WiggleHack is for) in
+  about 2% of shareware demo frames (73/5026, 91/3836, 44/2134); the frames
+  where it does differ by a few pixels of wall texture, no more.
+
+These errors are fractions of a map unit and grow with resolution, which is
+why ports that render at 1080 rows and more need the fixes. At 222 rows they
+stay under a pixel. Comparison images in `screenshots/wallfix/`. The user
+decided to leave the fixes out (2026-11-26); Lab 12, which had them, is
+gone from the Pager.
+
+
+### 17.10 Branch cleanup (2026-11-27)
+
+`fps-rendering` was rebuilt as eight commits on `pager`, each of which builds
+in every configuration that exists at that point (the old two-commit state
+is kept as `fps-rendering-before-cleanup`):
+
+1. fix: the demo name outlives `D_DoomMain`
+2. presenter thread and partial pushes; blit moved to `pager_blit.c`
+3. headless test backend
+4. interpolation between tics
+5. native 480x222 rendering (`HIRES=1`)
+6. `-sbar 1x|hud`
+7. the Makefile rebuilds when the configuration or a header changes
+8. native becomes the default build (`HIRES=0` for 320x200); the binaries
+   are byte-identical to commit 6's with the flag the other way round
+
+Removed, because they were rejected or made no visible difference:
+`-motionblur`, `-earlycopy`, `-smoothlight` and `-fastturn` (which also had
+a bug: with the automap open the view is not drawn, nothing accumulated the
+turn, and the turn keys did nothing).
+
+Fixed while reviewing:
+
+- **The 320x200 build no longer drew what it used to.** Vanilla projects
+  sprites and flats with `centerxfrac` and wall columns with `focallength`,
+  which the tangent table's half-step offset makes 0.08% shorter. The split
+  projection used `focallength` for all three, so at 320x200 the weapon and
+  things could sit a pixel off and flat textures shifted. `projectionx` now
+  keeps vanilla's relationship at any field of view (it is `centerxfrac`
+  itself at 90 degrees), the weapon's and the sky's vertical step is the
+  exact inverse again (`pspriteyiscale`), and the scale light table uses
+  vanilla's expression at 200 rows. Checked: the 320x200 build renders
+  byte-identical frames before and after the native-resolution commit
+  across the three demos, playback with interpolation, reduced screen
+  sizes, low detail, the automap and the menu.
+  In the native build this moves sprites and flat textures by a fraction
+  of a pixel compared with the binary tested in 17.7 (median 137 of 106,560
+  pixels per frame in demo1; the status bar is identical).
+- Savegames stored a scrolling wall's interpolated offset, which could be
+  a texel ahead of the tic's; they store `basetextureoffset` now.
+- The automap's centre dot, which the native build drew on the left edge
+  (found while making the screenshots).
+- Whitespace-only hunks and trailing whitespace on added lines.
+
+An independent review of the series (a second reader, read-only) found the
+branch memory-safe and game state, demos and savegames untouched, and four
+visual defects, all fixed in the commits they belong to:
+
+- **Weapon sprite.** The Crispy code interpolates it from the last frame
+  drawn, which assumes a frame per tic. Here about 40% of frames span two
+  tics, and on those the weapon was drawn from two tics back: bob and
+  raise/lower lagged and caught up. It is now interpolated from its
+  position a tic ago (`pspdef_t.oldsx/oldsy`, snapshotted in
+  `P_PlayerThink`), like everything else.
+- `-sbar 1x`: the strips beside the bar kept the wrong bevel when the screen
+  size crossed 10/9. A size change now redraws the bar in the native-size
+  modes. (Not for the stretched bar: a refresh it does not need only brings
+  forward vanilla's quirk of redrawing the ARMS digits over the wrong
+  background, and the 320x200 build would no longer match its old frames.)
+- Net games: a respawn drew one frame from the wrong height, because the
+  view height is zeroed and not worked out again until later in the tic.
+  `P_SpawnPlayer` now suppresses interpolation for that tic.
+- The old-firmware frame cap resynchronised whenever "now" and the next
+  frame time straddled a second boundary.
+
+A second pass by the same reviewer, over the fixes, confirmed them and
+added two points, both fixed:
+
+- Net games: a player who leaves stops thinking, but their body was still
+  treated as player-handled, so its interpolation state froze and it would
+  sweep from where the player quit to where it is, once a tic, if it moved
+  afterwards. `P_MobjThinker` now handles it as an ordinary thing, and the
+  view height and weapon are not interpolated for a departed player being
+  watched. (The `leveltime > 1` guard in `R_SetupFrame` had become
+  redundant and is gone.)
+- Build: switching `HIRES` (or any setting) in the same `OBJDIR` reused the
+  other configuration's objects, and could link 320x200 and 480x222 objects
+  into one binary. `$(OBJDIR)/.config` now records compiler, flags and
+  object list and forces a rebuild when they change, and `-MMD -MP` tracks
+  headers - the "delete the OBJDIR after changing a header" rule is no
+  longer needed. Checked: an unchanged build recompiles nothing, `HIRES=0`
+  in the same directory recompiles all 95 files and yields a 320x200
+  binary, touching `st_stuff.h` recompiles the six files that include it.
+
+Note: `HIRES ?= 1` takes a value from the environment, as make variables
+do; an exported `HIRES=0` selects 320x200. `build.sh` and the older
+`perf/` and `tools/` scripts that call make directly build native on this
+branch where they used to build 320x200.
+
+Also checked on the final tree: six demos of DOOM and DOOM II to their
+exact tic counts in both builds, a save/load round trip, every `-sbar`
+mode with `-fov 90` and `-dither`.
+
+### 17.11 The sky stretches when turning: `-sky linear|cyl` (2026-11-28)
+
+Reported from play: "when spinning in a circle in place in certain areas,
+the far-away background can look stretchy". Two things do that at a
+117 degree view, and only one can be fixed.
+
+**The sky.** `R_DrawPlanes` finds a column's sky column through
+`xtoviewangle[]`, the walls' perspective, and draws it at a fixed height.
+A pixel at the edge of the view covers cos^2 of its angle as much angle as
+one in the middle, so the sky is pulled out sideways towards the edges and
+not vertically: 2x at DOOM's 90 degrees, **3.7x** at the Pager's 117. A
+demo that turns on the spot in front of E1M5's big window
+(`tools/make-sky-compare.py`, picture in `screenshots/compare-sky.png`)
+shows the same mountain about twice as wide near the edge of the view as
+in the middle, at the same height (the window does not reach the very
+edge, where it would be 3.7 times).
+
+Other ports (their `r_plane.c` / `r_main.c`, read 2026-11-28):
+
+| Port | Option | Modes |
+|---|---|---|
+| Woof | `sky_projection` | vanilla, linear, cylindrical |
+| Doom Retro | `r_skyprojection` | vanilla, linear, cylindrical |
+| International Doom | `vis_linear_sky` | off, linear, cylindrical |
+| DSDA-Doom | `render_linearsky` | off, linear |
+| Crispy Doom (master, 2026-01) | none | |
+
+Their linear table is credited to ZDoom's `r_linearsky`. All default to
+the vanilla projection.
+
+Ported as `-sky <mode>` (`r_sky.h`, `r_main.c`, `r_plane.c`). **`linear`
+is the default since the user compared the three on the Pager** (Labs
+12-14, E1M1: "linear looks the best I think", 2026-11-28); `-sky vanilla`
+draws frames byte-identical to before the option existed:
+
+- `linear`: one scale all the way across, 90 degrees of sky over the
+  width DOOM's own 90 degree view would take, so tan(fov/2) x 90 = 147
+  degrees over the 480 columns (3.3 pixels a degree; the other ports'
+  scale). Nothing stretches. The price: the sky no longer turns at the
+  walls' rate (they move 2.6 pixels a degree in the middle of the view and
+  9.4 at its edge), so it slides a little against a window frame.
+- `cyl`: the vanilla columns, each scaled up vertically by 1/cos of its
+  angle, which is what the perspective does to a wall at that angle. The
+  sky still grows towards the edges, as everything else does, but in both
+  directions (1.9x taller where it is 3.7x wider) and stays put against
+  the walls.
+
+On the Pager as DOOM Lab 12 (`-sky linear`), 13 (`-sky cyl`) and 14 (the
+sky as it is), all three on E1M1: the labs' usual map, E1M2, shows no sky
+near its start, and the window room of E1M1 is where the stretch was
+noticed. Installing them replaced `doom-native`, so every native
+lab now runs the current engine and shows the HUD unless it says
+otherwise. Not run on the device yet; not timed (one table lookup the
+same, one multiply a sky column more for `cyl`).
+
+**The walls.** A flat projection of 117 degrees stretches everything
+towards the edges the same way (a wall panel at the edge is drawn 3.7
+times as wide as the same panel in the middle; 2 times at 90 degrees).
+That is the wide view itself, not a defect, and no port changes it in a
+column renderer: walls and floors are drawn as straight runs that only a
+flat projection keeps straight. The only remedy is a narrower view
+(`-fov`, Lab 3 is 90 degrees), which gives up the extra width.
+
+### 17.12 What other ports have that this one does not (2026-11-28)
+
+From their option lists (Crispy's `m_crispy.h`, Woof's
+`mn_options_data.c` and `i_rumble.c`, Doom Retro's `c_cmds.c`,
+International Doom's `id_vars.c`, FastDoom's README), against this tree.
+The first five rows and the lights are built: 17.13.
+
+| Feature | In | Why it might matter here |
+|---|---|---|
+| Always run | all five | The Pager's buttons cannot run at all: `key_speed` is Shift, which only a USB keyboard has. Running also doubles the turn rate |
+| Rumble on damage, firing, pickups, barrels | Woof, Doom Retro | The Pager's motor is a GPIO the game can switch itself (`/sys/class/gpio/vibrator`, active low); the UI's `VIBRATE` goes through a service the payload stops. Four RGB D-pad LEDs and two button LEDs are in `/sys/class/leds` |
+| Automatic use of doors and switches | Doom Retro (`autouse`) | Use is a two-button combination here |
+| Autosave at level start; reload on death | Woof, Doom Retro, International Doom | Saving is a combination too |
+| Crosshair, by health or lighting up on a target | Crispy, Woof, Doom Retro, International Doom | Aiming on a small panel |
+| "Secret revealed" message; kills/items/secrets and time | Crispy, Woof, Doom Retro, International Doom, FastDoom | Information the HUD has no room for otherwise |
+| Automap rotated, as an overlay, or a minimap | Crispy, Woof, Doom Retro, International Doom | The map is a combination away |
+| Brightmaps, translucency, swirling liquids, coloured blood, mirrored corpses, centred weapon | Crispy, Woof, Doom Retro, International Doom | Looks only; translucency and swirl cost CPU |
+
+Not worth porting: FastDoom's speed options (untextured floors, flat sky,
+"potato" detail), because the panel and not the renderer sets the frame
+rate here (17.7); the wall precision fixes and finer light levels, tried
+and dropped (17.3, 17.9); freelook, gyro and mouse features.
+
+### 17.13 "Pager extras": seven switchable conveniences (2026-11-28)
+
+Asked for after 17.12: always run, vibration, automatic use, autosave with
+reload on death, a secret message, the D-pad lights flashing on damage,
+and a crosshair to try, "all of these configurable so we can test them
+all". New file `pager_extras.c`; hooks in `g_game.c`, `p_map.c`,
+`p_inter.c`, `p_pspr.c`, `p_spec.c`, `d_main.c`, `m_menu.c` and the
+Pager backend's signal handler.
+
+**How they are switched.** Options has a new last row, "Pager extras ...",
+a page with one row a setting (left/right or select changes it; a help
+line underneath). The same settings as options. Defaults since the first
+play on the Pager (below): vibration on "all" and the lights on, the rest
+off.
+
+| Option | Menu | What |
+|---|---|---|
+| `-alwaysrun <0\|1>` [0] | Always run | Run without a run key; a run key, where there is one, then walks. In 40 tics: 254 map units walking, 512 running (and turning is twice as fast) |
+| `-autouse <0\|1>` [0] | Auto use | Presses Use when a hand-operated door is shut and at rest in front of the player, or a switch is (once, until he looks away). Never an exit, never without the key, and not at all while an exit switch is within twice the reach of Use |
+| `-autosave <0\|1>` [0] | Autosave | Saves at the start of every level to `doomsav9.dsg` (the menu shows slots 0-5). Dying then loads the last save made or loaded in that level, not a pistol start. Not if he lived for under two seconds after that load |
+| `-secrets <0\|1>` [0] | Secret message | "A SECRET IS REVEALED!" and the item-respawn sound |
+| `-crosshair <0-2>` [0] | Crosshair | 1: four white bars round the middle of the view; 2: red while the game's own aiming finds a target (single player only: in net games and demos the cross stays white) |
+| `-vibrate <0-2>` [2] | Vibration | 1: when hurt (100-400 ms by damage); 2: also each shot of the player's own weapon (30-250 ms) and pickups |
+| `-leds <0\|1>` [1] | D-pad lights | Dark while playing, red for 150-700 ms when hurt; as found again at exit |
+| `-features <file>` | | Remembers what the menu changes. The file wins over the options above, which are then what a first start begins with |
+| `-fxlog <file>` | | Every switch of the motor and the lights, with a timestamp |
+
+**Why they are safe for demos and net games.** Running and using are done
+where the player's input is built (`G_BuildTiccmd`), so they are recorded
+and sent like any key press; the door check looks without changing
+anything. Autosave and reload are off in demos and net games. The
+crosshair's target check calls `P_AimLineAttack` between tics; it draws no
+random numbers, the one thing it leaves behind that the game reads before
+setting again (`attackrange`, by which a puff of smoke tells a punch from
+a shot) is put back, and it is left out altogether in net games and
+demos. Checked: DEMO1 draws byte-identical frames with every extra off
+and with all but the crosshair on, and writes no save.
+
+What the look-then-press of auto use cannot avoid: the game runs the
+press a tic or two after the look that decided on it (up to eight in a
+net game). A player who dies in between gets the press as the one that
+brings him back, and one who turns away in between may press the line
+next door: hence nothing at all near an exit switch. Two net players at
+one door would each open it and each shut it on the other; each waits a
+different time (10 tics plus 9 a player number) before trying again.
+
+**The motor and the lights** are files: `/sys/class/gpio/vibrator/value`
+(active low is handled by the kernel: 1 is on) and
+`/sys/class/leds/{up,down,left,right}-led-{red,green,blue}/brightness`
+(0 or 1). The Pager's own `VIBRATE` goes through the UI service, which a
+payload stops. A small thread switches them off on time, also while the
+game is busy. `atexit` resets them when the game quits; when it is killed
+or crashes, the backend's signal handler does (`PGX_Reset`, plain writes),
+and the lab payloads do so once more from their exit trap.
+`PAGER_VIBRATOR` and `PAGER_LEDS` point the game at other files, which is
+how this is tested off the device.
+
+**Tested under emulation** with scripted keys (`-keys`, `-trace`), on the
+build as audited (section 19):
+
+- Menu: the page opens from Options, toggles, wraps, and writes the file.
+- Always run: the distances above.
+- Auto use: E1M3, whose first door (type 31) is 144 units straight ahead
+  of the start: shut without the option, open and walked through with it.
+  With the wall beside that door turned into an exit switch (a patched
+  copy of the WAD), auto use leaves the door alone, and Use by hand still
+  opens it. (The first doors of E1M2 and E1M9 are not hand-operated: Use
+  does nothing there either.)
+- Autosave and reload: E1M5, into the nukage 144 units ahead, dead, Use:
+  back at the start, twice in a row, with
+  `G_DoReborn: back to ./.savegame/doomsav9.dsg` in the log each time.
+- Across a level change (E1M1, `idclev15`, into the nukage): back at the
+  start of E1M5, from the autosave made there. With autosave switched off
+  in the menu before the change and on again after it, so that the only
+  save is E1M1's: the level starts again from scratch, as without the
+  option, instead of loading that.
+- The secret message: on a copy of the WAD in which every sector of E1M1
+  is a secret, it is on screen at tic 20, and not without the option.
+- Motor and lights, against stand-in files: dark at start, motor and red
+  on damage, motor on a pistol shot, both reset at exit.
+- The 320x200 build compiles and shows the page and the crosshair.
+
+**On the Pager.** DOOM Lab 15 "Extras" (2026-11-29): E1M1, effects-only
+sound as in "DOOM Snd 1 FX Middle", choices kept in
+`doom-lab-1/extras.cfg`. It first had every extra on (crosshair in target
+mode, vibration on all). The verdicts:
+
+- "Always Run seems too fast, so let's turn that off by default, also
+  disable the crosshair by default." Both stay in the menu; Lab 15 no
+  longer switches them on.
+- "the vibration and lights were a great touch": on by default in the
+  engine since (vibration on "all", which is what was played).
+- Nothing was said about auto use, autosave and the secret message. They
+  stay off by default and on in Lab 15.
+
+Seen on the device after that play: `doom-lab-1/.savegame/doomsav9.dsg`
+written by the autosave, the motor off and the D-pad lights back to how
+they were found (red and blue on).
+
+**Not tested on the Pager:** the build with the fixes of section 19 (it
+was made after that play), in particular the reset from the signal
+handler, which the emulated backend does not have. The lengths of the
+vibration pulses were not commented on and are as first guessed.
+
+---
+
+## 18. Sound, second round: driver internals, OPL music, Sound Lab (2026-11-28)
+
+Section 16 got digital effects out of the buzzer. This round looked at what
+is underneath, at what else could be played through it, and built a way to
+choose between the options by ear. The defaults are unchanged, and
+everything new is behind an option, until a setup has been picked: 18.8,
+18.10 and 18.11 are the listening rounds so far.
+
+### 18.1 What the `pager_pcm` driver does
+
+No source is public (Hak5's kernel repository predates 2.1.0), so this is
+from disassembling `/lib/modules/6.6.86/pager-pcm.ko` (7.6 kB):
+
+- It drives the MT7628's PWM channel 0 directly (`mediatek,mt7628-pwm`,
+  registers mapped with `of_iomap`), the same output the `pwm-leds` buzzer
+  and `RINGTONE` use. It saves four PWM registers when a stream is prepared
+  and restores them when it is released.
+- PWM period = 40 MHz / `carrier` counts. `carrier` is a module parameter
+  (`/sys/module/pager_pcm/parameters/carrier`, writable, read at prepare
+  time), 40000 by default: **1000 duty steps, just under 10 bits**, whatever
+  sample format is written. The period must be 64..8191 counts, so the
+  carrier can be 4.9..625 kHz; 20 kHz would give 11 bits and an audible
+  whine, 80 kHz gives 9 bits. 40 kHz is the right place.
+- **One hrtimer interrupt per sample.** The timer period is 1e9 / rate ns;
+  each expiry reads one frame from the ALSA buffer (U8 or S16, stereo
+  averaged), applies `Master Playback Volume` (0..100, currently 100) and
+  writes `duty = (sample + 32768) * period >> 16`. `snd_pcm_period_elapsed`
+  runs from the high-priority workqueue. So the sample rate is a CPU cost
+  in interrupts, independent of what the mixer costs (18.5).
+- The duty is multiplied by a ramp that goes 0..1 over 30 ms when the stream
+  starts and back when it stops: the output glides between "off" and
+  mid-scale, which is why opening and closing the stream does not pop.
+
+### 18.2 What others do with the buzzer
+
+- `pwmplay` (stock, closed): MP3 to 16 kHz, high-pass 1000 Hz, +12 dB one
+  octave wide at 2700 Hz ("the buzzer's resonance"), AGC up to x16, gain
+  200% into a soft clip, nice -20 or SCHED_FIFO. `i_pagersound.c` already
+  follows it.
+- PagerRTTY (community, the only third-party user of `pager-pcm` found):
+  U8 16 kHz from awk into `aplay`. Its author reports the loudest spot at
+  **about 4 kHz** (2.1-2.3 kHz tones "too faint", pure tones under 1.5-2 kHz
+  not coming out at all, square waves audible through their harmonics).
+  Hak5's device tree also defaults the buzzer to a 4 kHz period.
+- So the resonance is either 2.7 kHz (Hak5's player) or about 4 kHz
+  (community, device tree). Measured since (18.9): **about 4.2 kHz**. The
+  community and the device tree were right; `pwmplay`'s default is not, at
+  least for this unit.
+- No part number, teardown or response curve is public.
+
+### 18.3 What was added to the sound code
+
+All in the `doomgeneric` tree, behind options (defaults in brackets, as
+they were at this point; the header of `i_pagersound.c` has them as they
+are):
+
+| Option | What |
+|---|---|
+| `-sndfx sat\|split\|clean` [sat] | `sat`: everything into one clipper (as before). `split`: lows and highs (crossover `-sndsplit` [1200] Hz) into a clipper each, lows scaled by `-sndlow`; a loud thump no longer holds the output against the rail while the highs try to play. `clean`: no clipper, pair with `-sndagc`. |
+| `-sndpitch N` [100] | Play effects faster and higher: moves their energy towards the band the buzzer has. |
+| `-sndpc 0\|1\|2` [0] | PC speaker effects from the WAD's `DP*` lumps (a tone number per 1/140 s; all 55 effects in `doom1.wad` have one), as band-limited square waves: 1 = instead of the digital effects, 2 = on top. `-sndpcgain`, `-sndpcoct`. The six effects DOOM never played on the speaker are skipped, as in Chocolate Doom. |
+| `-mussynth pulse\|opl` [pulse] | `opl`: the Sound Blaster rendition. Chocolate Doom's DMX-compatible player (`i_oplmusic.c`, `midifile.c`, `opl_queue.c`, from commit 5e162ed7, the last before Nuked OPL3) on DOSBox's DBOPL in OPL2 mode, with a new back end `opl_pager.c` that renders on demand in the mixer thread and runs the player's callbacks at the sample they are due. MUS and MIDI lumps (the pulse synth only takes MUS). `-musos 2` runs the chip at twice the output rate. |
+| `-mustranspose N` | Now also for OPL (melodic patches only) [pulse 24, opl 0]. |
+| `-musdrive N` | A clipper for the music [pulse 100 = off, opl 400]. |
+| `-musduck N` [100] | Music level while effects play: down in 8 ms, back over about 100 ms. |
+| `-sndtrace FILE` | Plays nothing; writes every request the game makes, by tic. |
+
+FM music is far quieter than square waves for the same peak: E1M1 at the
+default music volume measures 26 dB below the pulse synth in the 2-5 kHz
+band. The OPL path therefore has a x4 make-up gain and a default
+`-musdrive 400`, which clips only the top few dB of the loudest passages
+and lands within 2 dB of the pulse synth.
+
+With no new option given, the reworked module's output is **byte-identical**
+to the old one's (single effects, 12 s of a firefight over pulse music, and
+the session scene below, rendered by both and compared).
+
+A scripted "session" scene (`torture.txt`: title music that ends, song
+changes, pause and resume, volume steps, a song started while paused) found
+one bug in the new OPL wrapper: the game starts songs while paused (pause,
+then load a game) without resuming first, and the OPL player then stayed
+paused for good. The wrapper now resumes before it plays. Volume changes
+take effect within 100 ms in both synths.
+
+### 18.4 Tools
+
+- `tools/sndlab.c` (`tools/build-sndlab.sh`): links the game's sound code
+  against stubs and plays a scripted scene, live on the Pager or into a WAV
+  file anywhere. Scenes are text: `ms sfx chan name vol`, `ms music LUMP`...
+  Also raw test signals (`-tone`, `-steps`, `-silence`) and CPU accounting
+  (`-stats`).
+- `tools/sndtrace2script.py`: makes a scene out of a `-sndtrace` file.
+  The scenes in `tools/sound-scenes/` are the first 9-12 s of DEMO1
+  (`combat`, `mix`), single effects (`solo`), E1M1 (`music-e1m1`) and
+  the session scene of 18.3 (`torture`).
+  Tracing does not disturb the game: all three demos still end on their
+  exact tics.
+- `tools/sndlab-render.sh`, `tools/sndlab-stats.sh`: render a scene through
+  a list of option sets on the build host (the MIPS binary under
+  qemu-user) and print levels.
+- `tools/pagersnd_test.c`, the one-off player from section 16, is retired
+  and not kept; `sndlab` does what it did.
+- `tools/measure-buzzer.sh`, `tools/buzzer-response.py`: the buzzer's
+  frequency response through the laptop microphone (results in 18.9).
+- `tools/record-buzzer.sh`, `tools/buzzer-compare.sh`: record the
+  microphone while the Pager plays a scene through each of a list of option
+  sets, and print how loud each arrived (EBU R128 loudness above 1 kHz, and
+  levels in and below the resonance band).
+- `tools/buzzer-model.sh`: the same figures predicted for a rendered WAV,
+  without the Pager or the microphone (18.10).
+
+### 18.5 CPU cost (indicative)
+
+The only thing run on the device so far: a smoke test, each scene for 2.5 s
+with `-sndgain 0` (a silent stream), Pager UI running. CPU time of the mixer
+thread:
+
+| Setup | Mixer thread | Share of the CPU |
+|---|---|---|
+| Firefight, `sat`, 16 kHz (the default) | 42 ms | 1.7% |
+| Firefight, `split` | 55 ms | 2.2% |
+| Firefight, with PC speaker layer | 50 ms | 2.0% |
+| Firefight at 11025 Hz | 29 ms | 1.2% |
+| Firefight at 22050 Hz | 56 ms | 2.2% |
+| Pulse music | 38 ms | 1.5% |
+| OPL music | 72 ms | 2.9% |
+| OPL music, chip at 2x | 95 ms | 3.8% |
+| Firefight + OPL music + ducking | 87 ms | 3.5% |
+
+No underruns in any run, and the player stops cleanly on a signal, which
+is how the Sound Lab switches clips. Starting the OPL player costs about 0.2 s once
+(DBOPL builds its tables in soft float). The driver's per-sample interrupt
+is not in these figures; whole-system interrupt time read 1-4% and was too
+noisy over 2.5 s to rank the rates. The frame-rate cost in the game is not
+measured yet: the DOOM Snd payloads log it.
+
+### 18.6 Sound Lab payloads
+
+`tools/make-sound-lab.sh`, `tools/install-sound-lab.sh`:
+
+- **DOOM Sound Lab** (`doom-sound-lab/`): ten blind rounds. Each plays one
+  clip through 2-5 setups, numbered in random order; LEFT/RIGHT switch, UP
+  repeats, A picks (and reveals what it was), DOWN means no difference, B
+  stops (it resumes at the same round). Each pick is carried into the later
+  rounds. The Pager UI stays up; DOOM does not run. Rounds: effects
+  character, drive, pitch, boost frequency, sample rate, music instrument,
+  two instrument-specific rounds, music level, ducking. Picks go to
+  `results.txt` and `best.flags` (`tools/install-sound-lab.sh --results`).
+- **DOOM Snd 1-5** (`doom-snd-N/`): the game on E1M1 with a fixed setup
+  each (pulse music; OPL music; PC speaker effects; split effects with OPL
+  and ducking; the Lab's picks), logging frame rate, mixer CPU time and
+  underruns to `/tmp/doom-snd-N.log`.
+
+### 18.7 Not done
+
+- Committing any of it: the sound code stays out of the `fps-rendering`
+  branch until a setup has been chosen.
+- Noise shaping / dither against the 10-bit output: at 16 kHz there is no
+  inaudible band to push the noise into.
+- Pre-rendered music (mastered offline, played back as ADPCM): the best
+  possible quality at almost no CPU, but megabytes per song and nothing for
+  PWAD music.
+
+---
+
+### 18.8 First listening: "all of it is pretty quiet" (2026-11-28)
+
+The ten rounds of 18.6 were done (results in `doom-sound-lab/results.txt` on
+the device). Picks: PC speaker effects as written, 22050 Hz, OPL music at
+its own pitch with `-musdrive 800`, chip at 1x; no audible difference
+between music levels or ducking depths. And: everything is quiet.
+
+Why, measured on renders (RMS while sounding, dBFS; the loudest signal the
+buzzer can be sent, a full-scale square at its resonance, is about -1 in
+the band):
+
+| Clip | As heard | Volume 15 | + `-sndgain 200` | + `-sndgain 400` |
+|---|---|---|---|---|
+| Firefight, PC speaker effects, 2-5 kHz | -10.8 | -8.5 | -7.1 | -6.4 |
+| E1M1, OPL drive 800, 2-5 kHz | -14.2 | -12.5 | -9.5 | -7.8 |
+| E1M1, pulse, 2-5 kHz | -17.1 | | -9.5 | -7.6 |
+
+- **The lab had no loudness round, and every clip ran at the game's default
+  volume, 8 of 15.** This port never reads a configuration file
+  (`LoadDefaultCollection` is under `#if ORIGCODE`), so the game also starts
+  at 8 every time, whatever was set in its menu the time before.
+- The output stage ran at `-sndgain 100` with no AGC. `pwmplay` runs at 200%
+  into its soft clip with AGC up to x16: the stock player sits at the
+  ceiling all the time, we did not. (An AGC adds nothing here: after the
+  +12 dB boost the peaks are at full scale already, it is the RMS that is
+  low. Gain into the clipper is what raises it.)
+- The Pager has a system volume (`system.@pager[0].volume`, 100 = maximum,
+  and `/sys/class/leds/buzzer/volume`); it is at 100. `pwmplay -g` is its
+  only level control. Nothing was turned down anywhere.
+- Available: about 4 dB on effects, 6-10 dB on music, which puts both
+  within about 6 dB of the loudest tone the buzzer can make. Past that it
+  is the buzzer.
+- Shaping matters if the buzzer is as narrow as assumed: without the
+  high-pass and boost the same loud mix has 7 dB less in the 2-5 kHz band
+  (and 1 dB more overall). Where the peak really is (2.7 or 4 kHz) was
+  still open at this point and turned out to be worth more than all of the
+  above: see 18.9, which supersedes the figures in this table.
+
+Done about it:
+
+- `-gamevol N` in the game (`d_main.c`): start with both sliders at N. The
+  default is still 8 until a setup is chosen; on this buzzer it should
+  become 15. Same option in `sndlab`, which scales a scene's volumes as the
+  game would. Demos unaffected (DEMO1 5026 tics; trace without the option
+  identical).
+- `sndlab -beeps HZ COUNT MS` (and `-square`): full-scale test beeps.
+- The Sound Lab is now a second, short set of rounds on top of the first
+  picks (the first set's generator was not kept). After the
+  measurements of 18.9 its rounds are: how loud (as before / boost moved to
+  4.2 kHz / plus volume 15 / plus 18 dB boost and 2x drive); effects kind
+  again (PC speaker / digital / both); music instrument again (OPL / OPL an
+  octave up / pulse 2 voices / pulse 3 voices and drums); and, for a fight
+  with music, music stays up / drops to a quarter / stops for effects / no
+  music.
+- DOOM Snd payloads are now: 1 Loud (`-sndres 4200 -gamevol 15`, music
+  ducked to 25%), 2 Loud FX (no music), 3 Picks, 4 Before.
+
+On one buzzer, effects and music cannot both be loud at the same moment:
+after the output clipper whichever is larger wins and the other is reduced
+to a modulation of it. Hence ducking as the candidate fix (music at full
+level between effects, out of the way during them), and "no music" as an
+honest option in the last round.
+
+### 18.9 The buzzer, measured with a microphone (2026-11-28)
+
+With the Pager lying next to the laptop (one unit, one position, the
+laptop's internal microphone; the recordings and tables stayed on that
+machine, in the untracked `build/sound-work/buzzer/`).
+
+**Frequency response** (`tools/measure-buzzer.sh`, sine steps straight to
+the PCM device):
+
+| Tone | Level, half scale | |
+|---|---|---|
+| 500-900 Hz | in the room noise | does not come out |
+| 1.0-1.2 kHz | -39 .. -41 dB | barely |
+| 1.4-1.5 kHz | -31 .. -24 dB | |
+| 1.7-3.0 kHz | -19 .. -23 dB | a flat stretch |
+| 3.4 kHz | -15 dB | |
+| 3.7 kHz | -11 dB | |
+| **4.1-4.5 kHz** | **0 .. -3 dB** | the resonance |
+| 5.0 kHz | -14 dB | |
+| 5.5-6.1 kHz | -17 dB | |
+| 7.5 kHz | -28 dB | |
+
+- **The buzzer resonates at about 4.2 kHz, some 20 dB above the stretch
+  below it.** At 2.7 kHz, where `pwmplay` and the game put their boost, it
+  is 23 dB down.
+- The resonance is not linear. A finer sweep at quarter and at full scale:
+  away from the peak 12 dB more drive gives 12 dB more sound, at the peak
+  (4.1-4.6 kHz) only 3-8 dB, and at full scale the top is flat from 3.7 to
+  4.4 kHz. Quarter scale at the resonance is already within about 6 dB of
+  everything the buzzer has.
+- A stream that is open and silent adds nothing audible in the band.
+
+**Real clips** (`tools/buzzer-compare.sh`, 5 s each, loudness at the
+microphone in LUFS; 10 LU is about twice as loud):
+
+| Firefight, PC speaker effects | LUFS |
+|---|---|
+| As first heard (boost at 2.7 kHz, volume 8) | -48.6 |
+| Volume 15, `-sndgain 400`, boost still at 2.7 kHz | -45.4 |
+| The same with no shaping at all | -47.9 |
+| Boost at 4.2 kHz, volume 8 | -42.1 |
+| Boost at 4.2 kHz, volume 15 | -40.0 |
+| ... and `-sndgain 200` / `400` | -39.3 / -39.0 |
+| ... and `-sndboost 18` / `24` (with `-sndgain 400`) | -37.5 / -37.1 |
+| Digital effects: as first heard / 4.2 kHz, loud | -49.5 / -39.6 |
+
+| E1M1 | LUFS |
+|---|---|
+| OPL as first heard / loud at 2.7 kHz / loud at 4.2 kHz | -55.2 / -45.6 / -40.7 |
+| Pulse as first heard / loud at 4.2 kHz | -54.2 / -39.1 |
+
+| Reference | LUFS |
+|---|---|
+| Steady full-scale tone at 4.2 kHz (the ceiling) | -33.9 |
+| The Pager's boot ringtone, through the UI | -43.6 |
+
+- **Moving the boost to the resonance is the fix**: +6.5 LU by itself, +10
+  with the volume at 15 for effects, +15 for music. Turning everything up
+  with the boost left at 2.7 kHz gave 3.
+- With the boost in place, driving the output harder is worth under 1 LU
+  (the buzzer saturates there), so the harsh 4x drive is not needed.
+- The game then plays about 4 LU louder than the Pager's own boot jingle,
+  and within about 6 of a steady tone at the resonance. There is no more.
+- In every recording, including the ones as first heard, most of what
+  arrived was in the 3.6-4.6 kHz band. At full loudness this buzzer is a
+  one-note instrument: what is heard of any sound is its energy near
+  4.2 kHz. The alternative, an even response over the flat stretch with the
+  resonance notched out, would be tuneful and 20 dB quieter.
+
+Not done yet: `-sndres` still defaults to 2700 in the code (the lab and the
+DOOM Snd payloads pass 4200), pending a listen. `pwmplay -e 4200` should
+help the stock player the same way; not tried.
+
+### 18.10 Second listening: "pretty rough ... very tinny, distorted in some parts" (2026-11-28)
+
+That was the verdict on "DOOM Snd 1 Loud" in the game (boost at 4.2 kHz,
+volume 15, OPL music at `-musdrive 800`); the four-round lab of 18.8/18.9
+was not run. Two separate things were wrong with it, and both were mine:
+
+- **Distorted.** `-musdrive 800` was picked in the first lab at volume 8.
+  The game's music volume went into the OPL chip, ahead of the music's
+  clipper, so raising the volume to 15 drove the clipper 2.8 times harder:
+  of the samples of E1M1, 12.7% were clipped in the clip that was picked
+  and **51%** in the game (crest factor 2.7 dB: close to a square wave, and
+  with several voices that is intermodulation, not timbre).
+- **Tinny.** The boost at 4.2 kHz sits on top of a resonance that is
+  already 20 dB proud. Measured (18.9), the resonance band stood 15 dB above
+  the stretch below it, against 4 dB in the first setup.
+
+**What changed in the code** (`i_pagersound.c`, uncommitted):
+
+- The game's music volume now comes **after** the clipper for OPL (the chip
+  always plays at full volume; `music_mix` scales). The slider changes how
+  loud the music is, not how hard it clips: 14.0% of E1M1 clipped at volume
+  2, 8 and 15 alike. The OPL default `-musdrive` went from 400 to 300,
+  which is what the first lab's pick (800 at volume 8) comes to.
+- `-mushpf <hz>` (default 0 = off): a high-pass before the music's clipper.
+  Most of the level of a song is bass the buzzer cannot play, and it is
+  what the clipper was flattening. With it gone, the same predicted
+  loudness needs a tenth of the clipping (E1M1, 5 s, boost at 4.2 kHz:
+  -44.9 LUFS with 37.8% clipped at `-musdrive 600`; -44.8 with 4.0% at
+  `-mushpf 1200 -musdrive 600`). What is lost is the fuzz the clipper made
+  of the bass line; whether that is missed is for the ear.
+- `-sndlog` reports how much was flattened: `music clipped N% | output
+  limited N%`, in `/tmp/doom-snd.log` and at shutdown.
+- With no new option the pulse path is still byte-identical to the
+  reference module (four scenes).
+
+**A model of the buzzer** (`tools/buzzer-model.sh`), so that setups can be
+compared without the Pager: the rendered WAV is passed through the
+small-signal response (the quarter-scale sweep of 18.9, joined to the wide
+one), and the resonance band is then compressed the way the recordings
+showed (its level stops rising about 8 dB above what a firefight at volume
+8 reaches). For the 17 clips recorded on 2026-11-28 its predicted loudness
+is within 1.2 LU of the measured one. That is a fit to those same clips,
+one unit in one position: good for ranking, to be re-checked with the
+microphone before anything is quoted as measured. "Shrill" below is the
+predicted level of the resonance band minus that of the stretch under it
+(predicted within about 3 dB of measured, worse for the loudest clips).
+
+Where the boost sits is the one knob that matters; the stretch below the
+resonance is at about the same level in every loud setup, and the boost
+decides how much resonance is added on top. Predicted, volume 15, PC
+speaker effects, OPL music with `-mushpf 1000 -musdrive 600`:
+
+| Boost (+12 dB at) | Firefight LUFS | E1M1 LUFS | Shrill | |
+|---|---|---|---|---|
+| 2.7 kHz | -47.7 | -49.1 | 5 | "Full" |
+| 3.4 kHz | -44.1 | -46.3 | 10-11 | "Middle" |
+| 4.2 kHz | -40.5 | -42.9 | 16-18 | "Loud" |
+| (as first heard, measured) | -48.6 | -55.2 | 4 | |
+| (Snd 1 of 18.9, predicted) | -40.5 | -43.5 | 18-19 | music 51% clipped |
+
+At equal tone the pulse synth is about 1 LU louder than this OPL setup and
+clips nothing; OPL with the old clipper arrangement (`-musdrive 300`, no
+high-pass) is 3 LU quieter.
+
+**On the Pager now** (`tools/make-sound-lab.sh`, lab version L4, which
+replaces the generator of the second set):
+
+- DOOM Sound Lab, four rounds: tone (the three boosts above), effects kind,
+  music (OPL bass filtered / OPL fuzzy bass / pulse 2 voices / pulse 3 +
+  drums), music with effects.
+- DOOM Snd 1 Middle, 2 Loud, 3 Full (all OPL bass filtered, music ducking
+  to 25%), 4 Pulse (middle tone), 5 Picks (the lab's; picks of earlier
+  lab versions are ignored, as they were made for the old gain structure).
+- A silent run on the device (`-sndgain 0`, 6 s of the fight with music):
+  no underruns; mixer 260 ms CPU with OPL, 153 ms with the pulse synth.
+  The new game binary itself has only been run in emulation.
+
+Not done: defaults for `-sndres`, the start volume and the music synth
+still wait for a pick; the pre-clipper high-pass is not offered for the
+digital effects (`-sndfx split` is the nearest thing).
+
+### 18.11 Third listening: "not in love with any of the music solutions" (2026-11-28)
+
+On DOOM Snd 1-4 of 18.10, in the game: pulse "sounds clear, but I can
+imagine it gets old fast"; Full "sounds okay but I have to put my ear close
+to the pager to really hear it well"; "maybe SFX only is the best
+solution?". And a question: does turning the music down in the Options menu
+free the CPU it uses?
+
+**It did not.** The game does not pause a song at volume 0, and the module
+went on synthesising it and kept the stream open (one driver interrupt per
+sample). Now it does free it: with the music volume at 0 (or `-musgain 0`)
+`music_mix` does not run the synth, the song waits where it is, and the
+mixer sleeps and releases the stream between effects; raising the volume
+wakes it. The effects volume never mattered: effects cost only while they
+sound.
+
+What music costs, from the user's own runs (`/tmp/doom-snd-N.log`) and
+three muted 10 s runs on the device:
+
+| | Mixer thread | Stream open |
+|---|---|---|
+| OPL music, in the game (32 s) | 5.9% of the CPU | all the time |
+| Pulse music, in the game (83 s) | 2.8% | all the time |
+| OPL, muted run, volume left up (10 s) | 4.0% | 9 s |
+| OPL, the same with 4 s at volume 0 | 2.4% | 5 s, in two streams |
+| Effects only, a firefight (10 s) | 1.4% | 6 s, in nine streams |
+
+The open stream adds roughly 2% of interrupt time (read as 1.5-2.0% over
+10 s; noisy). Frame rate in the four game runs: 24.3-24.4 fps with OPL,
+24.8 with the pulse synth; the panel allows about 25, so effects only can
+win half a frame per second at most.
+
+On the Pager now: DOOM Snd 1 FX Middle, 2 FX Loud, 3 FX Digital (middle
+tone, DOOM's own samples, not the PC speaker ones), 4 Music (pulse, middle
+tone, as the reference), 5 Picks. Predicted loudness of the effects:
+-44.1, -40.5, -43.8 LUFS. The lab is unchanged; its "no music" option now
+really stops the synth.
+
+---
+
+## 19. Audit before committing (2026-11-29)
+
+Everything since the branch cleanup of 17.10 (the sound module and its
+music, the HUD and sky defaults, the Pager extras, and the tools for all
+of it) was read once more before it was committed: three independent
+reviews (sound module; extras, sky and HUD; scripts), builds with extra
+warnings, and the tests below. No review found a crash, a hang, a demo or
+net desync, or a change in behaviour with every new option off. What they
+did find, and what was done:
+
+**Sound (`i_pagersound.c`, `opl_pager.c`)**
+
+| Found | Done |
+|---|---|
+| A sound of 65536 samples or more never ended: the 16.16 position wrapped and the first six seconds looped (PWADs only; the longest in the WADs on hand is DSBOSSIT, 57032) | The position now counts from a base that moves up every period. A 100000-sample test sound looped before and ends at 9 s now |
+| OPL: a callback ran up to a frame late and timed its follow-up from then, so every event slowed the song a little and the tracks of a multi-track MIDI (Sigil) drifted apart (20-45 ms over one pass of most Sigil songs at 16 kHz, by a reviewer's model of the scheduling; not measured) | Follow-ups are timed from when the callback was due. Measured on E1M1: about 0.1% faster than before (1 ms a second), the lateness it no longer adds up |
+| `pow()` in the mixer thread for every note of a pitch-bend sweep (soft float) | A table built at start-up; same values |
+| `-mussynth opl` falling back to the pulse synth (no GENMIDI) kept OPL's `-musdrive 300` | Falls back to the pulse default; a GENMIDI lump that is too short also falls back |
+| `-nosfx` silenced the music too (the stream belongs to the effects module) | The music module brings the stream up itself in that case |
+| A high-pass cutoff at half the rate (`-sndrate 8000 -sndhpf 4000`) passes nothing; automatic gain times `-sndgain` could wrap a sample round; `-sndgain -sndlog` meant gain 0 | Cutoffs are held to 40% of the rate; the product is limited before it is narrowed; a value that is not a number leaves the default and says so |
+| A MIDI file with a time division of 0 divides by zero in the player | Refused when it is registered |
+| Comments: the resonance figures from before the measurement, a release time that was true at 11025 Hz, which synth has the volume ahead of its clipper | Corrected |
+
+Left as they are: what the mixer times in periods or samples (the pulse
+voices' decay, the ducking's recovery, the automatic gain) runs faster as
+`-sndrate` goes up, which the file's header now says. And the imported
+player's release tails are finished at the start of the next song rather
+than during the silence, since the chip is only run while a song plays.
+
+The imported files were compared with Chocolate Doom at commit 5e162ed7:
+`dbopl.[ch]`, `opl_queue.[ch]`, `opl.h` and `midifile.h` are identical;
+`midifile.c` has six lines of byte swapping and `i_oplmusic.c` fifteen
+lines (the driver version enum, the transpose, the sample rate left to
+the mixer).
+
+**Extras, sky, HUD**
+
+| Found | Done |
+|---|---|
+| Reload on death took "the last save made or loaded", which could be one from an earlier level or another game (autosave switched on in mid-level, or an autosave that failed) | The save is forgotten when a level is set up; only one made or loaded in the level counts |
+| The two-second guard against a save that cannot be survived measured from the load to the press of Use, not to the death | It measures how long the player lived after the load |
+| An autosave that could not be written whole (full card) replaced the good one and would have ended the game on the next death | A save with a write error is dropped ("SAVE FAILED" / "AUTOSAVE FAILED"); this holds for saves from the menu too |
+| Auto use: the press lands a tic or two after the look, so a turn in between could put it on the line next door, an exit switch included | Nothing is pressed while an exit switch is within twice the reach of Use (four times in a net game) |
+| Auto use: two net players at one door open and shut it on each other for ever | Each waits a different time before trying again |
+| Auto use: opening the menu or the map made a repeatable switch be pressed again | Only leaving the level or dying forgets the switch |
+| Crosshair in target mode left `attackrange` changed, which a later puff of smoke reads | Put back; and target mode is single player only |
+| A game killed or crashed in mid-rumble left the motor on (`_exit` in the signal handler skips the exit handlers) | The signal handler resets motor and lights |
+| Function header comments left above the wrong function by the new code | Moved |
+
+Accepted: a player who dies between an auto-use look and its press is
+brought back by that press at once.
+
+**Scripts**
+
+| Found | Done |
+|---|---|
+| `record-buzzer.sh`: under `set -e` a failing `kill` in the exit trap ended it before the microphone volume was put back; it played on the Pager even when the recording had not started | The volume goes back first and nothing in the trap can stop the rest; no recording, no noise. Checked with stand-ins for `pactl`, `pw-record` and `ssh` |
+| "Is DOOM running" looked for `./doomgeneric` in a `ps` that cuts lines at 78 columns: it missed the WAD payloads (started by full path) and the DOOM Snd binary | One pattern in `tools/pager-lib.sh`, by binary name and over `ps w`, also finding a lab payload on its opening screen |
+| Game payloads restarted the Pager's services only if the script reached its end | An exit trap does it, with the motor and the lights; one block for both generators. Checked in a container with stand-in services: game quits, game crashes, script gets TERM or HUP |
+| Installers overwrote `payload.sh` in place (under a payload waiting on its opening screen) and said "files only" while removing dropped variants | Every file is copied under another name and renamed; the header says what is removed, and only folders named as the tool names them are |
+| `build-pgo-emu.sh` hid build failures and could pass off an older binary as its result | Stops at the first failure and removes old outputs first; `HIRES=0` gets names of its own |
+| `make-sound-lab.sh` and `build-sndlab.sh ref` needed files that only existed in the untracked `build/` | The scenes are in `tools/sound-scenes/`; the reference build takes the old file as an argument |
+| `compare-builds.py` called a test "ok" when both builds had crashed after the same frames | Every frame asked for must be there; `--opts` for comparing across a changed default |
+| `buzzer-response.py` on a silent recording, `sndtrace2script.py` (a stopped song kept playing in the scene; `--busiest` on a trace without effects), `make-screenshots.py` (pointed at a log it had deleted) | Fixed |
+| The display variants (Labs 1-11) had changed look with the new defaults | They pass `-sbar stretch -sky vanilla`, as does the benchmark, which also times the defaults |
+
+**Tests after the fixes**
+
+- The new files compile without a warning under `-Wall -Wextra -Wshadow
+  -Wformat=2 -Wstrict-prototypes -Wmissing-prototypes`, and the changed
+  files with none they did not have before. The tree also builds with
+  `NO_PAGER_SOUND=1` and with `HIRES=0`.
+- With `-sbar stretch -sky vanilla`, the tree draws the same frames as the
+  last commit before this work: all 132 of `tools/compare-builds.py`
+  (three demos, interpolated playback, screen sizes, automap, menu, blit
+  options).
+- The sound module's default output is byte-identical to the module from
+  before the rework on five scenes (`combat`, `solo`, `mix`, `music-e1m1`,
+  `torture`).
+- The extras: 17.13.
+
+**Not tested:** the fixed build and the regenerated payloads on the Pager.
+
 ---
 
 ## Appendix A: Test Results Archive
@@ -892,5 +1768,5 @@ doom-no-pf-both-lto         2236      0  14920     685K
 
 ---
 
-*Last updated: 2026-11-26*
+*Last updated: 2026-11-28*
 *Optimization research conducted via systematic A/B testing*

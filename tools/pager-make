@@ -7,14 +7,17 @@
 # for how to create it); the x86-64 SDK toolchain runs through qemu-user
 # binfmt on the host.
 #
-# Usage: tools/pager-make OBJDIR=build-x OUTPUT=doomgeneric-x [HIRES=1] ...
+# Usage: tools/pager-make OBJDIR=build-x OUTPUT=doomgeneric-x [HIRES=0] [HEADLESS=1] ...
 #
-# The Makefile has no header dependency tracking: after changing a header
-# or a struct, delete the OBJDIR first.
+# The default build is native 480x222; HIRES=0 gives the 320x200 one.
+#
+# On the fps-rendering branch the Makefile tracks headers and build settings
+# itself. On older branches it does not: after changing a header, a struct
+# or a flag there, delete the OBJDIR first.
 #
 set -e
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TC="$R/build/openwrt-sdk/staging_dir/toolchain-mipsel_24kc_gcc-13.3.0_musl/bin"
 exec podman run --rm -v "$R:$R:z" -w "$R/build/doomgeneric/doomgeneric" \
-    -e STAGING_DIR="$R/build/openwrt-sdk/staging_dir" pager-xgcc \
-    sh -c "PATH=$TC:\$PATH; exec make -f Makefile.mipsel CC=mipsel-openwrt-linux-musl-gcc -j8 \"\$@\"" make "$@"
+    -e STAGING_DIR="$R/build/openwrt-sdk/staging_dir" -e TC="$TC" pager-xgcc \
+    sh -c 'PATH="$TC:$PATH"; exec make -f Makefile.mipsel CC=mipsel-openwrt-linux-musl-gcc -j8 "$@"' make "$@"
