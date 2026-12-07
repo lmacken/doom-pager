@@ -12,7 +12,12 @@ Keys are doom key codes (doomkeys.h) pressed at a game tic:
 """
 import math
 
-from harness import Case
+import os
+import subprocess
+import sys
+
+from harness import Case, ROOT
+import wadpatch
 import png
 
 UP, DOWN, LEFT, RIGHT = 173, 175, 172, 174
@@ -28,6 +33,7 @@ GROUPS = {
     "sound": "the sound module, rendered to files",
     "perf": "what a frame costs, in instructions",
     "ext": "the demos of other IWADs, when wads/ has them",
+    "wads": "what install-wads.sh installs: every map of every set (tests/run 'wads-*')",
 }
 
 
@@ -87,6 +93,33 @@ def exit_ahead(m, walk, use):
         m.set_line_special(line, use)
         return "use", dist, line, angle
     raise ValueError(f"{m.name}: nothing to put an exit on")
+
+
+def exit_across(m, walk):
+    """
+    Like exit_ahead, for maps that are tighter around their start: the
+    nearest line the player can walk through that has room behind it for
+    the player's middle to get across, most room first.
+    """
+    x, y, angle = m.start()
+    for need in (48, 22):
+        best = None
+        for turn in range(0, 360, 15):
+            heading = (angle + turn) % 360
+            ahead = list(m.lines_ahead(900, heading))
+            if not ahead:
+                continue
+            dist, line, two_sided, had = ahead[0]
+            if not two_sided or had or not _fits(m, line) or dist < 24:
+                continue
+            wall = next((d for d, l, ts, _ in ahead[1:] if not ts or not _fits(m, l)), 900)
+            if wall - dist >= need and (best is None or dist < best[0]):
+                best = (dist, line, heading)
+        if best:
+            m.set_start_angle(best[2])
+            m.set_line_special(best[1], walk)
+            return best
+    raise ValueError(f"{m.name}: no line to walk across")
 
 
 def wad_tour(wad):
@@ -494,3 +527,77 @@ case("ext-doom2-monkey", "ext", "-warp 15 -skill 4 -monkey 15", wad="doom2", tic
      doc="random input on MAP15 of doom2.wad")
 case("ext-plutonia-monkey", "ext", "-warp 32 -skill 4 -monkey 32", wad="plutonia", tics=3000,
      doc="random input on MAP32 of plutonia.wad")
+
+# ---- wads ----
+# What install-wads.sh puts on the Pager, loaded the way its payloads load
+# it. With the camera at every thing of a map (-sweep) the level has to
+# load, every view has to draw, and no wall or sprite may be left out
+# because its table is full. 180 maps, three quarters of a minute, so not
+# part of a plain run: tests/run --full, or tests/run 'wads-*'.
+
+SIGIL2_WAD = ROOT / "build/test/wads/sigil2-compat.wad"
+SIGIL2 = f"-merge {SIGIL2_WAD}"
+
+
+def make_sigil2(out, dst=SIGIL2_WAD):
+    """
+    SIGIL II as install-wads.sh installs it: converted to Episode 1. One
+    copy for all the cases, which run side by side: each makes it under a
+    name of its own and renames it.
+    """
+    new = out / "sigil2-compat.new"
+    subprocess.run([sys.executable, str(ROOT / "tools/make-sigil2-compat.py"),
+                    str(ROOT / "wads/sigil2.wad"), str(new)],
+                   check=True, stdout=subprocess.DEVNULL)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(new, dst)
+
+
+def make_sigil2_route(out):
+    """... and maps 1, 2, 3, 9 and 4 end a few steps from their start, map 3 by its secret exit."""
+    make_sigil2(out, out / "route.wad")
+    wad = wadpatch.Wad(out / "route.wad")
+    for n in (1, 2, 3, 9, 4):
+        exit_across(wad.map(f"E1M{n}"), 124 if n == 3 else 52)
+    wad.save(out / "route.wad")
+
+
+def tables_fit(run):
+    s = run.stats
+    return [f"{name}: all {s[name]} in use, the rest was not drawn"
+            for name in ("drawsegs", "vissprites")
+            if name in s and s[name] >= s.get(name + "_limit", s[name] + 1)]
+
+
+WAD_SETS = (
+    # name, IWAD, how the payload loads the PWAD, the PWAD, its maps (episode, map)
+    ("doom", "doom", "", None, [(e, m) for e in range(1, 5) for m in range(1, 10)]),
+    ("doom2", "doom2", "", None, [(0, m) for m in range(1, 33)]),
+    ("tnt", "tnt", "", None, [(0, m) for m in range(1, 33)]),
+    ("plutonia", "plutonia", "", None, [(0, m) for m in range(1, 33)]),
+    ("nerve", "doom2", "-file " + str(ROOT / "wads/nerve.wad"), "wads/nerve.wad",
+     [(0, m) for m in range(1, 10)]),
+    ("master", "doom2", "-file " + str(ROOT / "wads/masterlevels.wad"), "wads/masterlevels.wad",
+     [(0, m) for m in range(1, 22)]),
+    ("sigil", "doom", "-file " + str(ROOT / "wads/sigil.wad"), "wads/sigil.wad",
+     [(3, m) for m in range(1, 10)]),
+    ("sigil2", "doom", SIGIL2, "wads/sigil2.wad", [(1, m) for m in range(1, 10)]),
+)
+for name, iwad, load, pwad, maps in WAD_SETS:
+    for e, m in maps:
+        where = f"e{e}m{m}" if e else f"map{m:02d}"
+        case(f"wads-{name}-{where}", "wads",
+             f"{load} -skill 4 -warp {e or ''} {m} -sweep 8 -nointerp -frametime 25",
+             wad=iwad, needs=(pwad,) if pwad else (), setup=make_sigil2 if load == SIGIL2 else None,
+             tics=10 ** 6, hash=0, golden=False, slow=True, check=tables_fit, timeout=900,
+             doc=f"{name}, {where.upper()}: the camera at every thing")
+
+case("wads-sigil2-route", "wads", "-merge {out}/route.wad -nomonsters -warp 1 1 " + keys(*TOUR_KEYS),
+     wad="doom", needs=("wads/sigil2.wad",), setup=make_sigil2_route, tics=700, hash=0,
+     golden=False, slow=True, check=visited(1, 2, 3, 9, 4),
+     doc="SIGIL II: the secret exit of map 3 leads to map 9, and that to map 4")
+case("wads-sigil2-save", "wads",
+     f"{SIGIL2} -skill 4 -warp 1 7 " + keys((60, F2), (66, ENTER), (72, ENTER)),
+     wad="doom", needs=("wads/sigil2.wad",), setup=make_sigil2, tics=200, hash=0,
+     golden=False, slow=True, check=all_of(has_save(0), visited(7)),
+     doc="SIGIL II: a save on its largest map, larger than the original game allows")

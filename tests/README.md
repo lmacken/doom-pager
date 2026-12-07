@@ -15,6 +15,7 @@ minute to run. Exit status 0 means nothing failed.
     tests/run door monkey-e1m3  case names, parts of names, or patterns (fov-*)
     tests/run --no-build walk   the binaries as they are
     tests/run --full            also the slow cases
+    tests/run 'wads-*'          every map of every WAD set that install-wads.sh installs
     tests/run --asan            every case a second time under the address sanitizer
     tests/run --list            what there is
     tests/run --bless [...]     accept what the chosen cases produce now
@@ -75,6 +76,7 @@ The cases, by group (`tests/run --list` names them all):
 | `sound` | 7 | the sound module rendered to files through `sndlab` |
 | `perf` | 8 | instruction counts, see below |
 | `ext` | 15 | demos and random input on doom.wad, doom2.wad, tnt.wad, plutonia.wad when `wads/` has them; skipped otherwise |
+| `wads` | 182 | what `install-wads.sh` installs, loaded the way its payloads load it: the camera at every thing of every map (`-sweep`) of DOOM, DOOM II, TNT, Plutonia, No Rest for the Living, the Master Levels, SIGIL and SIGIL II, where each level has to load, every view has to draw and no wall or sprite may be left out for want of room in its table; SIGIL II's secret exit (map 3 to 9 to 4) and a save on its largest map. All slow (45 s together): `--full` or `'wads-*'`. Skipped where `wads/` lacks the file |
 
 ## When a case fails
 
@@ -212,6 +214,8 @@ Then add it to `cases.py`:
 | `build` | `hl` or `lo` |
 | `perf` | `"insn"` or `"cache"` to count |
 | `slow` | only with `--full` or by name |
+| `needs` | files besides the IWAD (a PWAD in `wads/`); the case is skipped without them |
+| `setup` | a function called with the run's folder before the run (the SIGIL II cases convert the WAD there) |
 
 Run it (`NEW`), look at its pictures in `build/test/out/NAME/`, bless it.
 

@@ -113,6 +113,7 @@ class Case:
     timeout: int = 300
     program: str = "doom"       # or "sndlab"
     golden: bool = True         # has references of its own (the --asan twins have not)
+    needs: tuple = ()           # other files, from the repository's top; skipped without them
 
 
 @dataclasses.dataclass
@@ -307,6 +308,10 @@ def run_case(case, recipes):
     if case.wad in EXTRA_WADS and not EXTRA_WADS[case.wad].exists():
         run.skipped = f"no {EXTRA_WADS[case.wad].relative_to(ROOT)}"
         return run
+    for need in case.needs:
+        if not (ROOT / need).exists():
+            run.skipped = f"no {need}"
+            return run
     if case.setup:
         case.setup(out)
     argv = command(case, out, recipes)
@@ -621,11 +626,10 @@ def judge(run, runs, bless):
 def limits(run, notes):
     """Remark on a renderer table that came close to full."""
     s = run.stats
-    for name in ("drawsegs", "vissprites"):
+    for name in ("drawsegs", "vissprites", "visplanes"):
         if name in s and name + "_limit" in s and s[name] >= 0.9 * s[name + "_limit"]:
-            notes.append(f"{name}: {s[name]} of {s[name + '_limit']} used")
-    if s.get("visplanes", 0) >= 460:
-        notes.append(f"visplanes: {s['visplanes']} used (the game stops at 512)")
+            notes.append(f"{name}: {s[name]} of {s[name + '_limit']} used"
+                         + (" (the game stops when none is left)" if name == "visplanes" else ""))
     if "openings_left" in s and s["openings_left"] < 4096:
         notes.append(f"openings: only {s['openings_left']} left")
 

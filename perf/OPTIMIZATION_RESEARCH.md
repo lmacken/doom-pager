@@ -1831,6 +1831,51 @@ is compiled, never run); sound within the game (the module is tested on its
 own through `sndlab`); network play; anything to do with time on the real
 CPU; the payload scripts.
 
+### 20.6 The add-on WADs and the renderer's tables (2026-12-06)
+
+`-sweep` in the test backend sets the camera down where each thing of a
+level stands and looks eight ways from each. Over all 180 maps that
+`install-wads.sh` installs, at 480 columns, the most each set asked for:
+
+| set | visplanes | drawsegs | vissprites | largest save at a level's start |
+|---|---|---|---|---|
+| DOOM (doom.wad) | 127 | 302 | 168 | 98 KB |
+| DOOM II | 99 | 210 | 266 | 98 KB |
+| TNT | 203 | 302 | 186 | 147 KB |
+| Plutonia | 137 | 291 | 162 | 131 KB |
+| Master Levels | 179 | 273 | 293 | 170 KB |
+| No Rest for the Living | 388 | 1044 | 169 | 169 KB |
+| SIGIL | 591 | 1777 | 132 | 190 KB |
+| SIGIL II | 503 | 1235 | 184 | 218 KB |
+| the tables before | 512 | 512 | 256 | 180 KB (vanilla's limit) |
+| the tables now | 1024 | 4096 | 512 | no limit |
+
+With the old tables SIGIL, SIGIL II and No Rest for the Living lost walls
+on 14 maps between them (a wall that finds the drawseg table full is not
+drawn), SIGIL's sixth map could run out of visplanes, and a save on three
+maps ended the game with "Savegame buffer overrun". The larger tables cost
+690 KB of zeroed memory and 0.04 % more instructions a frame.
+
+SIGIL II also needs `-merge` (it adds a flat and patches; with `-file`
+the engine crashes loading the first map) and, the engine having no
+UMAPINFO, a converted WAD: `tools/make-sigil2-compat.py` puts it in the
+place of Episode 1, the one episode whose secret level leads back to map
+4 as SIGIL II's does. In the Episode 3 slot the secret level leads on to
+map 7 and maps 4 to 6 are skipped. SIGIL II's four own demos play in step
+on the converted WAD.
+
+Not solved, engine work: No Rest for the Living plays (title, intermission
+pictures and level names are its own, and it was played on the Pager in
+January), but the engine has no rules for what happens between its maps:
+the secret exit of map 4 starts map 4 again (or leads to map 1 when the
+game was started or loaded on map 4), DOOM II's story text follows map 6,
+and after map 8 the game goes on to map 9 and DOOM II's map 10. The WAD's
+own UMAPINFO says what should happen (`nextsecret`, `next`, `intertext`,
+`endcast`); the engine does not read it. Also: level names on the
+automap, par times and closing texts of SIGIL and SIGIL II are those of
+the episodes they replace; SIGIL II's DEHACKED (the spider mastermind's
+9000 hit points) is not read.
+
 ---
 
 ## Appendix A: Test Results Archive
