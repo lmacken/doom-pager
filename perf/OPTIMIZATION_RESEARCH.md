@@ -1864,9 +1864,10 @@ place of Episode 1, the one episode whose secret level leads back to map
 map 7 and maps 4 to 6 are skipped. SIGIL II's four own demos play in step
 on the converted WAD.
 
-Not solved, engine work: No Rest for the Living plays (title, intermission
-pictures and level names are its own, and it was played on the Pager in
-January), but the engine has no rules for what happens between its maps:
+Not solved at that point (it is since: 20.7): No Rest for the Living plays
+(title, intermission pictures and level names are its own, and it was played
+on the Pager in January), but the engine has no rules for what happens
+between its maps:
 the secret exit of map 4 starts map 4 again (or leads to map 1 when the
 game was started or loaded on map 4), DOOM II's story text follows map 6,
 and after map 8 the game goes on to map 9 and DOOM II's map 10. The WAD's
@@ -1875,6 +1876,273 @@ own UMAPINFO says what should happen (`nextsecret`, `next`, `intertext`,
 automap, par times and closing texts of SIGIL and SIGIL II are those of
 the episodes they replace; SIGIL II's DEHACKED (the spider mastermind's
 9000 hit points) is not read.
+
+### 20.7 SIGIL, SIGIL II and No Rest for the Living as games of their own (2026-12-06)
+
+The question was whether another port had solved what 20.6 leaves open, so
+that the solution could be copied. What the ports do (sources read in
+`build/refs/`, cloned that day):
+
+| port | No Rest for the Living | SIGIL, SIGIL II |
+|---|---|---|
+| Chocolate Doom | nothing | nothing (the compat files exist for it) |
+| ozkl/doomgeneric, fbDOOM | nothing | nothing |
+| Crispy Doom (4556710) | its own mission, `pack_nerve`: rules in the engine | Episodes 5 and 6, `haved1e5` and `haved1e6`: rules in the engine |
+| Woof | reads UMAPINFO | reads UMAPINFO (`g_umapinfo.c` and `m_scanner.c`, 2764 lines) |
+
+Crispy Doom's way was taken: it is the same code base and the same licence
+(GPL 2 or later), the rules are a few lines each in places this engine
+already has, and three WADs do not need a parser of 2764 lines. What the
+engine now does, each as Crispy Doom does it unless noted:
+
+- **No Rest for the Living** is known by its file name: MAP01 and MAP09
+  both come from a file called `nerve.wad` (any case). Then: the level
+  names on the automap, par times (75 to 210 s), music and sky for each
+  map, the secret exit of map 4 to map 9 and from there to map 5, no story
+  text after map 6, the game's own text and the cast after map 8, no
+  "entering" screen after map 8. The WAD's own UMAPINFO says the same,
+  entry for entry (compared).
+- **SIGIL and SIGIL II** are known by their lumps (`M_EPI5`, `E5M1`,
+  `WILV40`; `M_EPI6`, `E6M1`, `WILV50`) on the Ultimate DOOM. Then: one or
+  two more entries in the episode menu (SIGIL II alone is the fifth), level
+  names, par times, the intermission pictures `SIGILINT` and `SIGILIN2`,
+  the skies `SKY5_ZD` and `SKY6_ZD`, music `D_E5Mx` and `D_E6Mx`, the
+  secret levels (E5M6 to E5M9 to E5M7, E6M3 to E6M9 to E6M4), no end of
+  the level when a boss dies on map 8, the closing texts and the picture
+  `SIGILEND`, the level cheat, and the 9000 hit points of the spider
+  mastermind in Episode 6. (The par times and those hit points are also
+  in the WADs' DEHACKED lumps, which this engine does not read; Crispy
+  Doom has both in its code as well.)
+- `-savedir`, as in Chocolate Doom, for the payloads (below).
+
+The engine on a Pager may be older than the payloads that run it (they link
+to the base payload's). So a payload looks at the engine when it starts:
+the new one prints " SIGIL: Episode 5" and " SIGIL II: Episode 6" when it
+finds the episodes, and those words are in its file for `grep` (busybox
+`grep` takes a zero byte for a line's end, so a text in a binary is found).
+`install-wads.sh` puts both forms into the payload, SIGIL as Episode 5 and
+the `SIGIL_COMPAT` file for Episode 3, SIGIL II as Episode 6 and the copy
+converted for Episode 1, and `deploy` says which the engine on the Pager
+will play. A game saved in an episode's own form does not load in the
+other (the maps are in other slots), so the own form saves in
+`.savegame-episode5` and `.savegame-episode6`.
+
+Tests: staging an exit near each start by patching the map, as the tour
+does, kept failing on SIGIL's cramped starts, so the test backend got
+`-leave N` (each level ends N tics after it starts; `-leavesecret M` for
+the secret exit of map M) and prints a line for each part of a finale.
+`wads-nerve-route`, `wads-sigil-e5-route` and `wads-sigil2-e6-route` play
+all nine maps in order with the secret one, to the text and the cast or
+picture; the sweeps of 20.6 run on both forms of SIGIL and SIGIL II. The
+cost: 5.9 KB of file (0.6 %), and no change in instructions a frame
+beyond the 0.04 % of 20.6. The suite as a whole: 294 cases.
+
+Crispy Doom also has rules for the Master Levels (`pack_master`); they are
+for another file than the one here, see 20.8.
+Not on the Pager: all of this needs a new engine binary there.
+
+### 20.8 UMAPINFO: the WADs describe themselves; the Master Levels (2026-12-06)
+
+The question was what Woof does differently, whether that is the better
+solution (no rules for single WADs), and the Master Levels were to play
+properly.
+
+**What Woof does.** It has no rule for any WAD. A WAD that puts maps into
+the places of DOOM's says what is different about them in a text lump,
+UMAPINFO (`map MAP05 { levelname = "..." next = "MAP09" ... }`), and Woof
+reads that. Every add-on in `wads/` brings one:
+
+| WAD | maps in its lump | what the lump says that DOOM's rules do not |
+|---|---|---|
+| nerve.wad | 9 | names, skies, music, par times, the secret exit 4 to 9 to 5, the text and the cast after map 8 |
+| masterlevels.wad (2024, one file) | 21 | names with labels "Level N", three skies, music, the secret exit 18 to 21 to 19, the boss deaths of maps 19 and 20, no text after maps 6 and 11, the text and the cast after map 20 |
+| SIGIL_V1_23.wad | 9 | Episode 5 in the menu, names, sky, music, the secret exit 6 to 9 to 7, the text and a picture after map 8 |
+| sigil2.wad | 9 | Episode 6, as SIGIL; par times, no boss rule on map 8 |
+| tnt.wad, plutonia.wad | 32 each | their own order and texts again, as the engine has them |
+
+Crispy Doom's `pack_master` could not have been copied for the Master
+Levels: its table is for the order of the PSN release (and for the twenty
+separate files), not for the one file of 21 maps that the 2024 release
+ships, whose order is in its lump and nowhere else.
+
+**What was done.** `u_mapinfo.c` (917 lines, a scanner of its own; the
+table of thing names for `bossaction` is Woof's) reads every UMAPINFO lump
+in load order, and the game asks it at the places where it used to ask
+itself: `G_DoLoadLevel` (sky), `S_Start` (music), `HU_Start` (title),
+`G_DoCompleted` (the next map, par time), `G_WorldDone` and `f_finale.c`
+(text and ending), `wi_stuff.c` (names and pictures of the tally),
+`A_BossDeath` (boss actions), `m_menu.c` (episodes). What an entry means
+is as in Woof: a map with an entry is followed by the map of the next
+number unless the entry says otherwise or its place is one where DOOM
+ends; a secret exit leads where the plain one does unless `nextsecret` is
+given; there is a text between maps only where the entry gives one; and
+where the entry says nothing about sky, music, par time, title or boss,
+the engine's own rules hold, those of 20.7 included. Differences from
+Woof, on purpose: an ending without a text of its own takes the text the
+engine has for the place, or none (Woof: "The End"); DOOM II's texts wait
+for a key and DOOM's for their time, as they always did; the author line
+is not shown. `-nomapinfo` leaves the lumps unread.
+
+A boss action (`bossaction = Fatso, 82, 666`, the Master Levels' map 19) is
+a line special set off without a line. It goes through a stand-in line and
+the game's two ways of setting off a special, the use and the walk-over,
+with the restrictions on monsters lifted; teleports and the doors that
+open the line's own sector or ask for a key are left out, and the switch
+texture of a line that is not in the map is not changed.
+
+**What still is a rule for one WAD, and why.**
+
+| rule | why the lump does not do it |
+|---|---|
+| SIGIL's par times | not in its UMAPINFO but in its DEHACKED lump (`[PARS]`), and DEHACKED was not read then (it is since 20.9) |
+| 9000 hit points for SIGIL II's last boss | DEHACKED as well |
+| no boss rule on E5M8 | SIGIL's lump does not say `bossaction = clear` (SIGIL II's does) |
+| the 128-row sky for SIGIL and SIGIL II | the lumps name skies of 240 rows (`SKY5`, `SKY6`), drawn for ports in which the player looks up; this renderer shows 128 rows from the top, which is the wrong part of them. Both WADs bring the 128-row picture too (`SKY5_ZD`, `SKY6_ZD`) |
+| No Rest for the Living known by its file name | for a nerve.wad without the lump (the older releases) |
+| all of 20.7 | for releases without the lump; `-nomapinfo` plays them, and the `-plain` tests do |
+
+With and without the lump, No Rest for the Living is the same game (order,
+skies, music, par times; the tests compare). SIGIL and SIGIL II differ in
+two things after map 8, where the lump is followed: the tally is shown
+(Crispy and vanilla go to the text at once), and the picture after the
+text is the one the lump names (`CREDIT`), not `SIGILEND`. The Master
+Levels show no par times: the WAD gives none and DOOM II's are for other
+maps. The episodes of the menu come in load order, so with both SIGILs
+loaded at once SIGIL II is listed first (`-merge` loads before `-file`);
+the payloads load one each.
+
+**Found on the way.**
+
+- *Zone memory.* `W_CacheLumpNum(lump, PU_CACHE)` on a lump that other
+  code holds with `PU_STATIC` makes the block purgeable for both; the zone
+  took it, and the holder's `W_ReleaseLumpNum` crashed, on MIPS only and
+  two maps later. The sanitizer build cannot show this (each block is a
+  malloc there and nothing is purged). The pictures of the tally are
+  loaded by its own load and unload pass.
+- *The drawers and whole-program optimization.* After the new code the
+  320x200 build needed 5.1 % more instructions a frame, the native build
+  none, with the drawers' source untouched. The disassembly showed why:
+  the column and span drawers used `dc_colormap[dc_source[...]]` on the
+  globals, and since a pixel is written through a `byte *`, the compiler
+  has to prove that the write cannot change those pointers before it may
+  keep them in registers. Before, it kept one of the two and fetched the
+  other again for every pixel; now it fetched both (21 loads for 7 stores
+  in `R_DrawColumn`, before 14). What the proof depends on changes with
+  code that has nothing to do with drawing. The drawers now copy the
+  pointers to locals before the loop, in both resolutions: 2.9 % fewer
+  instructions a frame at 320x200 than before any of this (1,761,558 to
+  1,711,349), 3.7 to 4.0 % fewer at 480x222 (demo1: 2,036,212 to
+  1,961,344), pictures identical. What exactly in the new code changed
+  the compiler's mind was not pinned down. (Instruction counts, not
+  times: the loads saved were of two words that are always in the cache,
+  so the Pager gains less than the percentage.)
+- *A build piped into `head`* dies in the link when the pipe closes and
+  leaves an empty binary that make takes for current. Build logs go to a
+  file.
+
+**Tests.** The shareware maps with a lump of their own (`mapinfo`: label
+and name, music, par time, both exits, a text after the secret exit and
+none where cleared, the end without a tally, comments and an unknown
+property), the same file with `-nomapinfo`, a lump that cannot be read
+(said with its line, the game unchanged); the Master Levels' route through
+all 21 maps with names, skies and music, the boss actions of maps 19 and
+20 (`-massacre N`, `-sector N` in the test backend) and map 19 without the
+lump; the routes of 20.7 with and without the lump; the fifth entry of the
+episode menu both ways. The suite as a whole: 308 cases, all passing.
+
+**Cost.** 18.2 KB of file (935,952 to 954,128 bytes, 1.9 %), most of it the
+table of thing names and the parser. At the start 0.1 to 0.5 % more
+instructions (the lumps are read once), per tic 0.11 %; per frame nothing
+that can be told from the drawers' gain above. All of this is in the
+emulator: nothing was put on the Pager, where it needs a new engine
+binary.
+
+### 20.9 DEHACKED lumps (2026-12-07)
+
+20.8 left two rules that a UMAPINFO lump cannot replace because the WADs
+say those things in a second lump, DEHACKED: SIGIL's par times and the
+9000 hit points of SIGIL II's last boss. The question was whether reading
+that lump needs a parser of 3000 lines, and whose to copy, Woof's or
+Chocolate Doom's.
+
+**They are one reader.** Woof's files carry Simon Howard's header: it is
+Chocolate Doom's reader (15 files, 3,160 lines), extended in 2025 to 21
+files and 4,427 lines for what Boom, MBF, MBF21 and DSDHacked added. Most
+of what it adds needs an engine that has those things (code pointers this
+engine lacks, tables of states and things that grow). Crispy Doom's is
+Chocolate Doom's as well, plus the parts of Boom's form of a patch (BEX)
+that a vanilla engine can use. And this engine comes from Chocolate Doom:
+its text goes through `DEH_String` at 217 places and three of the
+reader's headers were in the tree, with the feature switched off and the
+`.c` files left out. So nothing had to be written, and Chocolate Doom's is
+the one that fits.
+
+**What was taken.**
+
+- Chocolate Doom's reader (a2dfd51), nine of its files unchanged: things,
+  frames, pointers, weapons, ammo, sounds, cheats, misc, text, `[STRINGS]`.
+  Adapted where this engine is older: `lumpinfo` is an array of structs,
+  `fopen`, no directory of patches to load by itself, `DEH_String` returns
+  a plain pointer.
+- From Crispy Doom (4556710), what BEX patches need: `[PARS]`
+  (`deh_bexpars.c`), `[CODEPTR]` (`deh_bexptr.c`, its table cut to the 74
+  pointers this engine has), the names of the flags in `Bits =` (as a
+  number such a line reads as 0, which makes the thing a ghost), a patch
+  without DeHackEd's first line, a section in brackets that goes on after
+  an empty line, the names of `[STRINGS]` in any case.
+- Every lump named DEHACKED is read, in load order, without being asked
+  for (as Crispy Doom and Woof do; Chocolate Doom wants `-dehlump`), with
+  long texts and `[STRINGS]` allowed. `-nodehlump` leaves them unread,
+  `-deh FILE` reads a file. `DEHACKED=0` builds the engine without any of
+  it.
+- A par time is taken from UMAPINFO first, then from `[PARS]`, then from
+  the engine's tables.
+
+The files in `wads/` that have the lump:
+
+| file | its patch |
+|---|---|
+| SIGIL_V1_23.wad (Episode 5) | `[PARS]`: nine par times |
+| sigil2.wad (Episode 6) | Thing 20, the spider mastermind: 9000 hit points; `[PARS]` |
+| sigil.wad (the compat file, Episode 3) | `[CODEPTR] FRAME 631 = NULL`: the spider mastermind's death ends nothing; `[PARS]`; `[STRINGS]`: the nine level names and Episode 3's closing text |
+| SIGIL II converted (Episode 1) | as sigil2.wad, with the par times moved by the converter |
+
+**What it does to the two rules.** Less than hoped. SIGIL's par times now
+come from its patch, and the table in the engine is the same nine numbers,
+for a file without the lump. The 9000 hit points come from the patch too,
+but the patch gives them to every spider mastermind, Episode 3's and 4's
+included, so the rule stays for the other half of what it does: 3000
+outside Episode 6 (Crispy Doom has the same rule beside its reader). On
+screen nothing changes for the files that the payloads play with this
+engine. What does change is the compat file of SIGIL, should it be played
+on this engine: its level names, par times, closing text, and no end of
+the level when the spider mastermind dies.
+
+**Not understood**, and said as a warning where it comes up: states and
+things beyond DOOM's own (DEHEXTRA, DSDHacked), the code pointers and
+flags of MBF and MBF21, the sections `[SPRITES]`, `[SOUNDS]`, `[MUSIC]`
+and `[HELPER]`. A sound effect renamed by a text replacement does not
+reach the Pager's sound module, which does not ask. A net game is not
+told what patches each side has loaded (the checksum is left empty, as
+before): both sides have to load the same WADs.
+
+**Tests.** A patch of our own on the shareware game (`dehacked`: a
+thing's hit points, the player's start, a text replaced by length,
+`[PARS]`, `[STRINGS]`), one in BEX form without the header (`dehacked-bex`:
+par times on both sides of an empty line, flags by name, a code pointer
+taken away, an unknown field and an unknown pointer warned about), both
+with `-nodehlump`, both lumps together (UMAPINFO's par time wins); SIGIL
+II's boss in Episodes 6 and 3; the compat SIGIL with and without its
+patch. The `-plain` cases of 20.8 now leave both lumps unread. The test
+backend prints a thing's hit points and flags, what the player has, and
+whether a state has an action (`-thing N`, `-state N`). 318 cases, all
+passing; the new ones also in the sanitizer build.
+
+**Cost.** 42.2 KB of file (954,032 bytes without, 996,256 with: 4.4 %),
+most of it tables of names, and 4.5 KB of zeroed memory. 0.6 % more
+instructions at the start; per frame and per tic within 0.15 % either
+way, which is what any change to the layout of the code does. In the
+emulator only.
 
 ---
 
