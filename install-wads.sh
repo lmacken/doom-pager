@@ -58,16 +58,17 @@ declare -A WAD_DATABASE=(
     # Master Levels for DOOM II
     ["3e42d71e316a3e3e53d47860509998d63a0758eafd846171c77f218b0043eaef"]="masterlevels.wad|PWAD|doom2|addon|1.0|Master Levels for DOOM II"
     
-    # SIGIL v1.21 (multiple releases)
+    # SIGIL (multiple releases): the regular file, Episode 5
     ["ddc7fc24ee98b4ea1c1c24e73bd4a8a752c17bf3c19c3bfd8a18e0a5f1d0c3aa"]="sigil.wad|PWAD|doom|addon|1.21|SIGIL v1.21 by John Romero"
     ["5c58e6e024d6dd408a4b6e886340a2759283f218984b7527749a6b52788d77e8"]="sigil.wad|PWAD|doom|addon|1.23|SIGIL v1.23 by John Romero"
+    ["29c3b8400657be4546eab1878e2883ffc50771c6be575677b1be5a0d0430f55d"]="sigil.wad|PWAD|doom|addon|1.23|SIGIL v1.23 by John Romero"
     
-    # SIGIL Compat (replaces Episode 3: the one this engine can play)
+    # SIGIL Compat (takes the place of Episode 3: plays on any engine)
     ["c64c059a79e2ec68ab9ca0d5ae5ef7ef0eaba0e5c6adbef8b2ce91f05ee09f33"]="sigil_compat.wad|PWAD|doom|addon|1.21|SIGIL Compat v1.21 (Shareware)"
     ["a79416b5e1a64b2946c09dcc5704f5d1448728b1afa2d761ccc067cd9ecce2b5"]="sigil.wad|PWAD|doom|addon|1.23|SIGIL Compat v1.23 by John Romero"
     
-    # SIGIL II. The engine has no UMAPINFO support and cannot reach its
-    # Episode 6: install converts it (tools/make-sigil2-compat.py).
+    # SIGIL II: Episode 6. For an engine that does not know that episode,
+    # install also converts it (tools/make-sigil2-compat.py).
     ["ab75c9352d1ae8fedb581014ec47eb09c28933a6a66e367424dff8ee2810e825"]="sigil2.wad|PWAD|doom|addon|1.0|SIGIL II v1.0 by John Romero"
     ["9cadd239ea960ad40eeb655757941313cc8cb4f5f1c07a701ac986be4710a359"]="sigil2.wad|PWAD|doom|addon|1.1|SIGIL II v1.1 by John Romero"
 )
@@ -75,8 +76,9 @@ declare -A WAD_DATABASE=(
 # ============================================================================
 # WAD payload configurations
 # Format: payload_name|iwad_pattern|pwad_pattern|title|description|hint
-#   hint: a line for the payload's opening screen (may be empty)
-# How a PWAD is loaded is decided by pwad_plan, below.
+#   hint: a line for the payload's opening screen (may be empty; SIGIL and
+#         SIGIL II have their own, see payload_choice)
+# What of a PWAD goes into its payload is decided by pwad_parts, below.
 # ============================================================================
 declare -a WAD_CONFIGS=(
     # Base games (IWADs only)
@@ -89,21 +91,118 @@ declare -a WAD_CONFIGS=(
     # Add-ons (IWAD + PWAD)
     "doom2-nerve|doom2.wad|nerve.wad|No Rest for the Living|No Rest for the Living (DOOM II expansion)|Maps 1-9 of DOOM II"
     "doom2-master|doom2.wad|masterlevels.wad|Master Levels|Master Levels for DOOM II|Maps 1-21 of DOOM II"
-    "doom-sigil|doom.wad|sigil.wad|SIGIL|SIGIL by John Romero (select Episode 3)|New Game > SIGIL (3rd episode)"
-    "doom-sigil2|doom.wad|sigil2.wad|SIGIL II|SIGIL II by John Romero (select Episode 1)|New Game > SIGIL II (1st episode)"
+    "doom-sigil|doom.wad|sigil.wad|SIGIL|SIGIL by John Romero (an episode of its own in New Game)|"
+    "doom-sigil2|doom.wad|sigil2.wad|SIGIL II|SIGIL II by John Romero (an episode of its own in New Game)|"
 )
 
-# How a PWAD gets into its payload: prints "<option> <file name there>".
-#   -file    copied as it is
-#   -merge   SIGIL II. Its maps are in Episode 6 slots, which the engine
-#            cannot reach without UMAPINFO, and it adds a flat and patches
-#            that plain -file does not find. tools/make-sigil2-compat.py
-#            writes a copy that takes the place of Episode 1; the engine
-#            merges that into the IWAD.
-pwad_plan() {
-    case "$(basename "$1" | tr 'A-Z' 'a-z')" in
-        sigil2.wad) echo "-merge sigil2-compat.wad" ;;
-        *)          echo "-file $(basename "$1")" ;;
+# What of an add-on goes into its payload: a line for each file,
+#   "<name in the payload> <copy|convert> <the file in wads/>"
+# and nothing when the add-on is not in wads/.
+#
+# SIGIL and SIGIL II can be there twice. The engine knows them as Episodes
+# 5 and 6 since it took over Crispy Doom's handling of the two; its file
+# then holds the words "SIGIL: Episode 5" and "SIGIL II: Episode 6", and
+# the payload looks for those when it starts (the engine is the base
+# payload's: it may be older or newer than this script).
+#   sigil.wad          the regular SIGIL (it has E5M1): Episode 5
+#   sigil-compat.wad   SIGIL_COMPAT of the same download (it has E3M1):
+#                      takes the place of Episode 3, plays on any engine
+#   sigil2.wad         SIGIL II as released: Episode 6
+#   sigil2-compat.wad  a copy that takes the place of Episode 1, written
+#                      by tools/make-sigil2-compat.py, for an older engine
+# Both of SIGIL II are merged into the IWAD (-merge): it adds a flat and
+# patches that plain -file does not find.
+pwad_parts() {
+    local pwad="$1" path
+    case "$pwad" in
+        sigil.wad)
+            if path=$(find_sigil E5M1); then echo "sigil.wad copy $path"; fi
+            if path=$(find_sigil E3M1); then echo "sigil-compat.wad copy $path"; fi
+            ;;
+        sigil2.wad)
+            if path=$(find_wad "$pwad"); then
+                echo "sigil2.wad copy $path"
+                echo "sigil2-compat.wad convert $path"
+            fi
+            ;;
+        *)
+            if path=$(find_wad "$pwad"); then echo "$(basename "$path") copy $path"; fi
+            ;;
+    esac
+    return 0
+}
+
+# The part of a payload that picks the add-on's file, for payload.sh. It
+# sets PWAD (the file), HINT (a line for the opening screen) and SAVES (a
+# directory for saved games, when not the usual one).
+#   payload_choice plain FILE HINT
+#   payload_choice sigil-both | sigil-e5 | sigil-e3 | sigil2
+payload_choice() {
+    case "$1" in
+        plain)
+            cat << CHOICE
+PWAD="$2"
+HINT="$3"
+SAVES=""
+CHOICE
+            ;;
+        sigil-both)
+            cat << 'CHOICE'
+# SIGIL is here twice: the regular file, Episode 5, for an engine that
+# knows that episode (its file then holds these words), and SIGIL_COMPAT,
+# which takes the place of Episode 3, for an older one. A game saved in
+# the one is not a game of the other: each has its own directory.
+if grep -q "SIGIL: Episode 5" ./doomgeneric; then
+    PWAD="sigil.wad"
+    HINT="New Game > SIGIL (5th episode)"
+    SAVES=".savegame-episode5"
+else
+    PWAD="sigil-compat.wad"
+    HINT="New Game > SIGIL (3rd episode)"
+    SAVES=""
+fi
+CHOICE
+            ;;
+        sigil-e5)
+            cat << 'CHOICE'
+# This is the regular SIGIL, Episode 5: for an engine that knows that
+# episode (its file then holds these words).
+if ! grep -q "SIGIL: Episode 5" ./doomgeneric; then
+    LOG red "ERROR: the DOOM engine here is too old"
+    LOG red "for SIGIL as Episode 5. Install a newer"
+    LOG red "DOOM payload, or SIGIL_COMPAT."
+    exit 1
+fi
+PWAD="sigil.wad"
+HINT="New Game > SIGIL (5th episode)"
+SAVES=".savegame-episode5"
+CHOICE
+            ;;
+        sigil-e3)
+            cat << 'CHOICE'
+# This is SIGIL_COMPAT, which takes the place of Episode 3.
+PWAD="sigil-compat.wad"
+HINT="New Game > SIGIL (3rd episode)"
+SAVES=""
+CHOICE
+            ;;
+        sigil2)
+            cat << 'CHOICE'
+# SIGIL II is here twice: as released, Episode 6, for an engine that knows
+# that episode (its file then holds these words), and a copy that takes
+# the place of Episode 1, for an older one. A game saved in the one is not
+# a game of the other: each has its own directory.
+if grep -q "SIGIL II: Episode 6" ./doomgeneric; then
+    PWAD="sigil2.wad"
+    HINT="New Game > SIGIL II (5th episode)"
+    SAVES=".savegame-episode6"
+else
+    PWAD="sigil2-compat.wad"
+    HINT="New Game > SIGIL II (1st episode)"
+    SAVES=""
+fi
+CHOICE
+            ;;
     esac
 }
 
@@ -188,17 +287,57 @@ sys.exit(0 if sys.argv[2].upper() in names else 1)
 PY
 }
 
-# Why a PWAD cannot be installed as it is; prints nothing when it can.
+# The SIGIL file in wads/ that has this map: E5M1 for the regular one, E3M1
+# for SIGIL_COMPAT. As sigil.wad or sigil_compat.wad, or under the names of
+# the download. Without python3 there is no looking inside: sigil.wad is
+# then taken for SIGIL_COMPAT, as this script always did.
+find_sigil() {
+    local lump="$1" pattern f
+    if ! command -v python3 >/dev/null; then
+        [ "$lump" = E3M1 ] && find_wad sigil.wad
+        return
+    fi
+    for pattern in sigil.wad sigil_compat.wad 'sigil_v*.wad' 'sigil_compat_v*.wad'; do
+        while IFS= read -r f; do
+            if wad_has_lump "$f" "$lump"; then
+                echo "$f"
+                return 0
+            fi
+        done < <(find "$WADS_DIR" -maxdepth 1 -type f -iname "$pattern" 2>/dev/null | sort)
+    done
+    return 1
+}
+
+# Why an add-on that is in wads/ cannot be installed; prints nothing when
+# it can. (The argument is the name the configurations know it by.)
 pwad_problem() {
-    local path="$1"
+    local pwad="$1" path
     command -v python3 >/dev/null || return 0      # cannot look: let it through
-    case "$(basename "$path" | tr 'A-Z' 'a-z')" in
+    case "$pwad" in
         sigil.wad)
-            wad_has_lump "$path" E3M1 || echo "this is the regular SIGIL (Episode 5), which the engine cannot reach: use the SIGIL_COMPAT file of the same download, as sigil.wad"
+            if path=$(find_wad "$pwad") && ! wad_has_lump "$path" E5M1 && ! wad_has_lump "$path" E3M1; then
+                echo "neither the regular SIGIL (no E5M1) nor SIGIL_COMPAT (no E3M1)"
+            fi
             ;;
         sigil2.wad)
-            wad_has_lump "$path" E6M1 || echo "not SIGIL II as released (no E6M1)"
+            if path=$(find_wad "$pwad") && ! wad_has_lump "$path" E6M1; then
+                echo "not SIGIL II as released (no E6M1)"
+            fi
             ;;
+    esac
+    return 0
+}
+
+# A line about one file of an add-on's payload, for the list.
+pwad_part_note() {
+    local file="$1" src="$2" what
+    what="$(basename "$src") (v$(parse_wad_info "$(identify_wad "$src")" version))"
+    case "$file" in
+        sigil.wad)         echo "$what: Episode 5, with an engine that knows it" ;;
+        sigil-compat.wad)  echo "$what: in the place of Episode 3, with any engine" ;;
+        sigil2.wad)        echo "$what: Episode 6, with an engine that knows it" ;;
+        sigil2-compat.wad) echo "$what, converted: in the place of Episode 1, with an older engine" ;;
+        *)                 echo "$what" ;;
     esac
 }
 
@@ -251,18 +390,30 @@ Supported IWADs:
 Supported PWADs:
   nerve.wad        - No Rest for the Living (requires doom2.wad)
   masterlevels.wad - Master Levels (requires doom2.wad)
-  sigil.wad        - SIGIL (requires doom.wad) - uses SIGIL_COMPAT version
-  sigil2.wad       - SIGIL II (requires doom.wad) - converted on install
+  sigil.wad        - SIGIL (requires doom.wad): the regular file, SIGIL_COMPAT
+                     (as sigil_compat.wad) or both; the names of the download
+                     (SIGIL_V1_23.wad, SIGIL_COMPAT_V1_23.wad) are found too
+  sigil2.wad       - SIGIL II (requires doom.wad)
 
 Notes:
-  - The payloads run the engine of the base "doom" payload on the Pager.
-  - SIGIL uses the "compat" version which replaces Episode 3
-  - SIGIL II is converted to replace Episode 1 and merged into doom.wad
-    (tools/make-sigil2-compat.py says why Episode 1, and what stays DOOM's)
-  - No Rest for the Living and the Master Levels replace the first maps of
-    DOOM II and play as those. What happens between maps stays DOOM II's:
-    in No Rest for the Living the secret exit of map 4 does not reach the
-    secret level, and the game does not end after map 8.
+  - The payloads run the engine of the base "doom" payload on the Pager, and
+    look at it when they start. A newer engine knows SIGIL and SIGIL II as
+    Episodes 5 and 6 and No Rest for the Living as a game of its own; an
+    older one knows four episodes and DOOM II. 'deploy' says which is there.
+  - SIGIL: the regular file is Episode 5, for the newer engine. SIGIL_COMPAT
+    takes the place of Episode 3 and plays on any. With both in wads/ the
+    payload has both and picks.
+  - SIGIL II is Episode 6 with the newer engine. For an older one the payload
+    also has a copy converted to take the place of Episode 1
+    (tools/make-sigil2-compat.py says why Episode 1, and what stays DOOM's).
+  - Games saved in SIGIL or SIGIL II as an episode of its own are kept apart
+    from those of the copy in another episode's place (.savegame-episode5
+    and .savegame-episode6 in the payload, beside .savegame).
+  - No Rest for the Living and the Master Levels take the place of the first
+    maps of DOOM II. The newer engine knows No Rest for the Living by its
+    file name (nerve.wad) and gives it its own level names, par times, music,
+    skies, secret level (from map 4) and ending (after map 8). With an older
+    engine, and for the Master Levels, what happens between maps is DOOM II's.
 EOF
 }
 
@@ -349,17 +500,12 @@ cmd_list() {
         
         # Check PWAD if needed
         local pwad_ok=true
-        local pwad_info=""
-        local pwad_path=""
+        local parts=""
         local problem=""
         if [ -n "$pwad" ]; then
-            pwad_path=$(find_wad "$pwad") || true
-            if [ -n "$pwad_path" ]; then
-                pwad_info=$(identify_wad "$pwad_path") || true
-                problem=$(pwad_problem "$pwad_path")
-            else
-                pwad_ok=false
-            fi
+            parts=$(pwad_parts "$pwad")
+            problem=$(pwad_problem "$pwad")
+            [ -n "$parts" ] || pwad_ok=false
         fi
         
         # Display status
@@ -371,14 +517,10 @@ cmd_list() {
             echo "    IWAD: $iwad ($iwad_edition)"
             
             if [ -n "$pwad" ]; then
-                local pwad_version=$(parse_wad_info "$pwad_info" version)
-                local opt file
-                read -r opt file <<< "$(pwad_plan "$pwad_path")"
-                if [ "$opt" = "-merge" ]; then
-                    echo "    PWAD: $pwad (v$pwad_version), converted to $file and merged"
-                else
-                    echo "    PWAD: $pwad (v$pwad_version)"
-                fi
+                local file how src
+                while read -r file how src; do
+                    echo "    PWAD: $(pwad_part_note "$file" "$src")"
+                done <<< "$parts"
             fi
             
         else
@@ -414,23 +556,31 @@ create_payload() {
     iwad_path=$(find_wad "$iwad") || return 1
     local iwad_basename=$(basename "$iwad_path")
     
-    local pwad_path=""
-    local pwad_opt=""
-    local pwad_file=""
+    # The add-on's files (pwad_parts), and how the payload picks among them
+    local parts="" pwad_names="" pwad_opt="-file" choice=""
+    local file how src
     if [ -n "$pwad" ]; then
-        pwad_path=$(find_wad "$pwad") || return 1
-        read -r pwad_opt pwad_file <<< "$(pwad_plan "$pwad_path")"
+        parts=$(pwad_parts "$pwad")
+        [ -n "$parts" ] || return 1
+        pwad_names=$(echo "$parts" | cut -d' ' -f1)
+        case "$pwad_names" in
+            sigil2.wad*)                   choice=$(payload_choice sigil2); pwad_opt="-merge" ;;
+            "sigil.wad"$'\n'"sigil-compat.wad") choice=$(payload_choice sigil-both) ;;
+            sigil.wad)                     choice=$(payload_choice sigil-e5) ;;
+            sigil-compat.wad)              choice=$(payload_choice sigil-e3) ;;
+            *)                             choice=$(payload_choice plain "$pwad_names" "$hint") ;;
+        esac
     fi
     
     # WAD files of an earlier install that this one does not use
     local old
     for old in "$payload_dir"/*.wad "$payload_dir"/*.WAD; do
         [ -e "$old" ] || [ -L "$old" ] || continue
-        case "$(basename "$old")" in
-            "$iwad_basename"|"$pwad_file") ;;
-            *) rm -f "$old"
-               log_info "$name: removed $(basename "$old") (not used any more)" ;;
-        esac
+        file=$(basename "$old")
+        if [ "$file" != "$iwad_basename" ] && ! echo "$pwad_names" | grep -qxF "$file"; then
+            rm -f "$old"
+            log_info "$name: removed $file (not used any more)"
+        fi
     done
     
     # The engine is the base doom payload's, on the Pager
@@ -449,20 +599,29 @@ create_payload() {
     fi
     
     # PWAD files (these are unique per payload)
-    if [ "$pwad_opt" = "-merge" ]; then
-        local tmp="$payload_dir/.$pwad_file.new"
-        if ! python3 "$SCRIPT_DIR/tools/make-sigil2-compat.py" "$pwad_path" "$tmp" >/dev/null; then
+    while read -r file how src; do
+        [ -n "$file" ] || continue
+        if [ "$how" = convert ]; then
+            local tmp="$payload_dir/.$file.new"
+            if ! python3 "$SCRIPT_DIR/tools/make-sigil2-compat.py" "$src" "$tmp" >/dev/null; then
+                rm -f "$tmp"
+                log_error "$name: could not convert $(basename "$src")"
+                return 1
+            fi
+            copy_if_changed "$tmp" "$payload_dir/$file"
             rm -f "$tmp"
-            log_error "$name: could not convert $(basename "$pwad_path")"
-            return 1
+        else
+            copy_if_changed "$src" "$payload_dir/$file"
         fi
-        copy_if_changed "$tmp" "$payload_dir/$pwad_file"
-        rm -f "$tmp"
-    elif [ -n "$pwad_path" ]; then
-        copy_if_changed "$pwad_path" "$payload_dir/$pwad_file"
-    fi
+    done <<< "$parts"
     
-    # Generate payload.sh
+    # Generate payload.sh. With an add-on, its first part sets PWAD, HINT
+    # and SAVES (payload_choice); these two lines of it use them.
+    local check_wads="\"$iwad_basename\"" load=""
+    if [ -n "$pwad" ]; then
+        check_wads+=' "$PWAD"'
+        load=" $pwad_opt \"\$PAYLOAD_DIR/\$PWAD\" \${SAVES:+-savedir \"\$PAYLOAD_DIR/\$SAVES\"}"
+    fi
     {
         cat << PAYLOAD
 #!/bin/bash
@@ -480,13 +639,16 @@ PAYLOAD_DIR="/root/payloads/user/games/$name"
 cd "\$PAYLOAD_DIR" || { LOG red "ERROR: \$PAYLOAD_DIR not found"; exit 1; }
 [ -f ./doomgeneric ] || { LOG red "ERROR: doomgeneric not found (is the DOOM payload installed?)"; exit 1; }
 chmod +x ./doomgeneric
-for wad in "$iwad_basename"${pwad_file:+ \"$pwad_file\"}; do
+
+${choice:-HINT=\"$hint\"}
+
+for wad in $check_wads; do
     [ -f "\$wad" ] || { LOG red "ERROR: \$wad not found"; exit 1; }
 done
 
 LOG "$title
-${hint:+
-$hint
+\${HINT:+
+\$HINT
 }
 D-pad=Move  Red=Fire  Power=Weapon
 Green+Up=Use  Green+L/R=Strafe
@@ -501,7 +663,7 @@ PAYLOAD
         pager_payload_takeover
         cat << PAYLOAD
 
-./doomgeneric -iwad "\$PAYLOAD_DIR/$iwad_basename"${pwad_file:+ $pwad_opt \"\$PAYLOAD_DIR/$pwad_file\"} -nomusic >/tmp/doom.log 2>&1
+./doomgeneric -iwad "\$PAYLOAD_DIR/$iwad_basename"$load -nomusic >/tmp/doom.log 2>&1
 # restore, above, runs as the script ends
 exit 0
 PAYLOAD
@@ -536,7 +698,6 @@ cmd_install() {
         # Check if WADs exist
         local iwad_path
         iwad_path=$(find_wad "$iwad") || true
-        local pwad_path=""
         local can_install=true
         
         if [ -z "$iwad_path" ]; then
@@ -544,16 +705,16 @@ cmd_install() {
         fi
         
         if [ -n "$pwad" ]; then
-            pwad_path=$(find_wad "$pwad") || true
-            if [ -z "$pwad_path" ]; then
+            local parts problem
+            parts=$(pwad_parts "$pwad")
+            if [ -z "$parts" ]; then
                 can_install=false
             else
-                local problem
-                problem=$(pwad_problem "$pwad_path")
+                problem=$(pwad_problem "$pwad")
                 if [ -n "$problem" ]; then
                     log_warn "$name: $pwad: $problem"
                     can_install=false
-                elif [ "$(pwad_plan "$pwad_path" | cut -d' ' -f1)" = "-merge" ] && ! command -v python3 >/dev/null; then
+                elif echo "$parts" | grep -q " convert " && ! command -v python3 >/dev/null; then
                     log_warn "$name: python3 is needed to convert $pwad"
                     can_install=false
                 fi
@@ -603,6 +764,46 @@ deploy_file() {
     return 2
 }
 
+# How a payload will play with the engine that is on the Pager. KNOWS: the
+# words found in that engine's file, a line each (see pwad_parts).
+deploy_note() {
+    local name="$1" dir="$2" knows="$3"
+    case "$name" in
+        doom-sigil)
+            if [ -e "$dir/sigil.wad" ] && echo "$knows" | grep -qxF "SIGIL: Episode 5"; then
+                echo "    with the engine there: Episode 5"
+            elif [ -e "$dir/sigil-compat.wad" ]; then
+                echo "    with the engine there: in the place of Episode 3"
+            else
+                log_warn "$name: the engine on the Pager is too old for SIGIL as Episode 5, and the payload will say so. Install a newer DOOM payload, or put SIGIL_COMPAT into $WADS_DIR as well."
+            fi
+            ;;
+        doom-sigil2)
+            if echo "$knows" | grep -qxF "SIGIL II: Episode 6"; then
+                echo "    with the engine there: Episode 6"
+            else
+                echo "    with the engine there (an older one): in the place of Episode 1"
+            fi
+            ;;
+        doom2-master)
+            # (the order of its maps, their names, skies and music, the
+            # secret level and the ending are in the WAD's UMAPINFO lump)
+            if echo "$knows" | grep -qxF "UMAPINFO: "; then
+                echo "    with the engine there: a game of its own"
+            else
+                echo "    with the engine there (an older one): as maps 1-21 of DOOM II, with its names and its rules between maps"
+            fi
+            ;;
+        doom2-nerve)
+            if echo "$knows" | grep -qxF "No Rest For The Living"; then
+                echo "    with the engine there: a game of its own"
+            else
+                echo "    with the engine there (an older one): as maps 1-9 of DOOM II, with its rules between maps"
+            fi
+            ;;
+    esac
+}
+
 # Deploy to Pager
 cmd_deploy() {
     echo "=== Deploying WAD Payloads to Pager ==="
@@ -623,6 +824,10 @@ cmd_deploy() {
         echo "The WAD payloads run its engine: install it first."
         exit 1
     fi
+
+    # What that engine knows: the payloads look for the same words when they start
+    local knows
+    knows=$($PAGER_SSH -n "$PAGER" "for w in 'SIGIL: Episode 5' 'SIGIL II: Episode 6' 'No Rest For The Living' 'UMAPINFO: '; do grep -q \"\$w\" $PAGER_DEST/doom/doomgeneric && echo \"\$w\"; done; true")
     
     local deployed=0
     local copied=0
@@ -689,6 +894,7 @@ cmd_deploy() {
         
         if [ "$bad" = 0 ]; then
             log_ok "Deployed $name"
+            deploy_note "$name" "$payload_dir" "$knows"
             ((deployed++)) || true
         else
             log_error "$name is not complete on the Pager"

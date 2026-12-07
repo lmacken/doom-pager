@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """
 make-sigil2-compat.py - SIGIL II as an episode of doom.wad, for an engine
-without UMAPINFO (ours: doomgeneric-pager).
+that knows four episodes (ours, doomgeneric-pager, before it knew six).
 
 SIGIL II keeps its maps in Episode 6 slots (E6M1-E6M9) and tells the engine
 through a UMAPINFO lump that there is an episode 6, what its levels are
-called, which sky they have and where the secret exit leads. Our engine reads
-none of that, so the maps cannot be reached. This tool writes a copy of the
-WAD in which SIGIL II takes the place of one of the episodes the engine does
-know, and carries over as much of the UMAPINFO as a WAD alone can say.
+called, which sky they have and where the secret exit leads. An engine that
+reads none of that, and does not know SIGIL II itself, cannot reach the maps.
+This tool writes a copy of the WAD in which SIGIL II takes the place of one
+of the episodes such an engine does know, and carries over as much of the
+UMAPINFO as a WAD alone can say.
+
+Our engine has since taken over Crispy Doom's handling of SIGIL and SIGIL II
+and plays the WAD as it is released, as Episode 6. The copy is for the
+engines before that: install-wads.sh puts both into the payload, which looks
+at the engine it finds when it starts.
 
 Which episode: 1 (the default). Where a secret exit leads and where the
 secret level leads back to is fixed in the engine, per episode:
@@ -37,13 +43,15 @@ What is changed:
                             replaced by empty pictures
     SKYx                    the texture is made of SIGIL II's sky patch
     DEMO1-4                 the episode in their headers: 6 -> x
-    DEHACKED                "par 6 N" -> "par x N" (not read by our engine)
+    DEHACKED                "par 6 N" -> "par x N" (for an engine that reads
+                            the lump; the one this copy is made for does not)
 
     (x: the episode, y: x - 1)
 
 What a WAD cannot change, and so stays as in episode x of DOOM: the level
-names on the automap, the par times, the closing text, and the spider
-mastermind's health (DEHACKED sets it to 9000; here it is the usual 3000).
+names on the automap and the closing text; and, for an engine that does not
+read DEHACKED lumps, the par times and the spider mastermind's health (the
+lump sets it to 9000; there it is the usual 3000).
 
 Load the result with -merge, not -file: SIGIL II adds a flat and patches
 between its own markers, and only -merge puts those among the IWAD's. With

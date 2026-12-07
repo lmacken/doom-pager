@@ -48,10 +48,10 @@ Then find DOOM in: **Payloads → Games → DOOM**
 
 | Add-on | WAD File | Requires | Status |
 |--------|----------|----------|--------|
-| [No Rest for the Living](https://doomwiki.org/wiki/No_Rest_for_the_Living) | `nerve.wad` | `doom2.wad` | ✅ Works |
-| [Master Levels](https://doomwiki.org/wiki/Master_Levels_for_Doom_II) | `masterlevels.wad` | `doom2.wad` | ✅ Works |
-| [SIGIL](https://doomwiki.org/wiki/SIGIL) | `sigil.wad` | `doom.wad` | ✅ Works (Episode 3) |
-| [SIGIL II](https://doomwiki.org/wiki/SIGIL_II) | `sigil2.wad` | `doom.wad` | ✅ Works (Episode 1, converted on install) |
+| [No Rest for the Living](https://doomwiki.org/wiki/No_Rest_for_the_Living) | `nerve.wad` | `doom2.wad` | ✅ Works (a game of its own) |
+| [Master Levels](https://doomwiki.org/wiki/Master_Levels_for_Doom_II) | `masterlevels.wad` | `doom2.wad` | ✅ Works (a game of its own) |
+| [SIGIL](https://doomwiki.org/wiki/SIGIL) | `sigil.wad` | `doom.wad` | ✅ Works (Episode 5; `SIGIL_COMPAT`: Episode 3) |
+| [SIGIL II](https://doomwiki.org/wiki/SIGIL_II) | `sigil2.wad` | `doom.wad` | ✅ Works (Episode 6) |
 
 | | |
 |:---:|:---:|
@@ -71,9 +71,11 @@ Then find DOOM in: **Payloads → Games → DOOM**
 
 ### WAD Compatibility Notes
 
-- **SIGIL** uses the "compat" version which replaces Episode 3 (select Episode 3 in menu)
-- **SIGIL II** keeps its maps in Episode 6 slots, which an engine can only reach with [UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) support. This engine has none, so `install-wads.sh` converts the WAD (`tools/make-sigil2-compat.py`): SIGIL II takes the place of Episode 1, with its own menu entry, level names, intermission picture, sky and demos, and is loaded with `-merge`. Select SIGIL II, the first episode. Episode 1 because only there the secret exit of map 3 leads back to map 4. The level names on the automap, the par times and the closing text stay those of DOOM's Episode 1.
-- **No Rest for the Living** and the **Master Levels** replace the first maps of DOOM II. Their maps play, and No Rest for the Living brings its own title picture, intermission picture and level names. The engine has no rules of its own for either, so what happens between maps is DOOM II's. In No Rest for the Living that shows in three places: the secret exit of map 4 does not reach the secret level (it starts map 4 again, or leads to map 1 when the game was started or loaded on map 4), DOOM II's story text appears after map 6, and after map 8 the game goes on to map 9 (the secret level) and DOOM II's map 10 instead of ending.
+- **The add-ons describe themselves.** A WAD that puts its maps into the places of DOOM's has to tell the engine what is different about them: which map follows which, what a level is called, its sky and music, where the game ends. The recent releases of all four add-ons (and of TNT and Plutonia) do so in a [UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) lump, and the engine reads it (`u_mapinfo.c`; what an entry means is as in [Woof](https://github.com/fabiangreffrath/woof)): the order of the maps by either exit, level names, sky, music, par time, the texts between maps, the ending (a picture or the cast), the episodes of the menu, and what the death of the last boss of a kind sets off. `-nomapinfo` leaves the lumps unread. A WAD can also bring a [DEHACKED](https://doomwiki.org/wiki/DeHackEd) patch as a lump, which changes the game's own tables (a monster's hit points, the frames of its animation, weapons, par times, texts), and that is read as well: the reader is [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom)'s, which this engine comes from, with what [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) adds for patches in Boom's form (`[PARS]`, `[CODEPTR]`, flags by name, no header line). `-nodehlump` leaves the lumps unread, `-deh FILE` reads a patch from a file. A patch that goes beyond DOOM's own tables (DEHEXTRA, MBF, MBF21, DSDHacked) is read as far as it stays within them, with a warning for the rest. For a release of a WAD without the lumps, and for the few things they do not carry, the engine has the rules of Crispy Doom for SIGIL, SIGIL II and No Rest for the Living.
+- **SIGIL** and **SIGIL II** are Episodes 5 and 6: an entry of their own in the episode menu (the fifth, when one of the two is loaded), with their level names, intermission picture, music, secret level, closing text and credits. SIGIL's par times and the 9000 hit points of SIGIL II's last boss are in the WADs' DEHACKED patches (the patch gives every spider mastermind 9000; the engine keeps DOOM's 3000 outside Episode 6). Not from a lump: the sky, for which the lump names a picture of 240 rows made for engines in which the player can look up; this one draws the 128-row picture that both WADs bring as well. SIGIL II is loaded with `-merge`: it adds a flat and patches that `-file` does not find.
+- **Either SIGIL with an older engine.** The WAD payloads run the engine of the base DOOM payload, and look at it when they start. One from before Episodes 5 and 6 gets a file that takes another episode's place: for SIGIL the `SIGIL_COMPAT` file of the same download (Episode 3; put it into `wads/` beside the regular one, as `sigil_compat.wad` or under its own name), for SIGIL II a copy that `install-wads.sh` converts (`tools/make-sigil2-compat.py`; Episode 1, because only there the secret exit of map 3 leads back to map 4). Those keep the level names on the automap, the par times and the closing text of DOOM's own episode. A game saved in one form is not a game of the other, so each has its own directory in the payload (`.savegame`, and `.savegame-episode5` or `.savegame-episode6`). `./install-wads.sh deploy` says which form the engine on the Pager will play.
+- **No Rest for the Living** takes the place of the first nine maps of DOOM II and is a game of its own: its level names, par times, music and skies, the secret exit of map 4 to map 9 and from there to map 5, no story text after map 6, and after map 8 its closing text and the cast. Its lump and the engine's own rules (which know the WAD by its file name, `nerve.wad`) give the same game; the tests play both. An engine from before either plays the maps with DOOM II's rules: the secret exit of map 4 does not reach the secret level, DOOM II's story text appears after map 6, and after map 8 the game goes on to map 9 and DOOM II's map 10.
+- The **Master Levels** (the 21 maps in one file of the 2024 release) take the place of the first 21 maps of DOOM II, and all that is theirs is in the lump: the order, with the secret level Bad Dream behind map 18 and the way back to map 19; level names, the three skies and the music of each map; the way that opens when the mancubi of maps 19 and 20 have died; no story text of DOOM II's after maps 6 and 11, and their own text and the cast after map 20. No par times are shown: the WAD gives none, and DOOM II's are for other maps. An engine from before plays them as DOOM II's maps 1 to 21: DOOM II's level names on the automap, its skies, music, par times and story texts, the secret exit of map 18 leading on to map 19, the secret level as map 21 after map 20, and DOOM II's map 22 after that.
 
 ## Controls
 
@@ -248,7 +250,7 @@ All services are automatically restored when DOOM exits.
         ├── doom-deathmatch/   # Multiplayer
         ├── doom2/             # DOOM II
         ├── doom-sigil/        # SIGIL
-        ├── doom-sigil2/       # SIGIL II (as Episode 1)
+        ├── doom-sigil2/       # SIGIL II
         └── ...
 ```
 
