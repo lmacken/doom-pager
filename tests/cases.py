@@ -95,33 +95,6 @@ def exit_ahead(m, walk, use):
     raise ValueError(f"{m.name}: nothing to put an exit on")
 
 
-def exit_across(m, walk):
-    """
-    Like exit_ahead, for maps that are tighter around their start: the
-    nearest line the player can walk through that has room behind it for
-    the player's middle to get across, most room first.
-    """
-    x, y, angle = m.start()
-    for need in (48, 22):
-        best = None
-        for turn in range(0, 360, 15):
-            heading = (angle + turn) % 360
-            ahead = list(m.lines_ahead(900, heading))
-            if not ahead:
-                continue
-            dist, line, two_sided, had = ahead[0]
-            if not two_sided or had or not _fits(m, line) or dist < 24:
-                continue
-            wall = next((d for d, l, ts, _ in ahead[1:] if not ts or not _fits(m, l)), 900)
-            if wall - dist >= need and (best is None or dist < best[0]):
-                best = (dist, line, heading)
-        if best:
-            m.set_start_angle(best[2])
-            m.set_line_special(best[1], walk)
-            return best
-    raise ValueError(f"{m.name}: no line to walk across")
-
-
 def wad_tour(wad):
     """Every map ends a few steps from its start; E1M3 leads to the secret map."""
     for n in range(1, 10):
@@ -143,7 +116,122 @@ def wad_exitnear(wad):
     wad.map("E1M3").set_line_special(993, 11)
 
 
-WAD_RECIPES = {"tour": wad_tour, "secret": wad_secret, "exitnear": wad_exitnear}
+# A UMAPINFO lump of our own for the shareware maps, with something of
+# each kind in it: E1M1's secret exit leads to E1M9 past a text, E1M9 leads
+# to E1M3, and the game ends there without a tally.
+UMAPINFO_OWN = """\
+// what a WAD can say about its maps
+map E1M1
+{
+    LevelName = "Hangar Again"
+    label = "First"
+    next = "E1M2"
+    nextsecret = "E1M9"
+    partime = 77
+    music = "D_E1M4"
+    intertextsecret = "A secret way.",
+                      "On two lines."
+    interbackdrop = "FLOOR5_1"
+    not_known_here = 1, "two", three
+}
+
+/* E1M9: no text, though the secret
+   exit before it had one */
+map E1M9
+{
+    levelname = "Between"
+    label = clear
+    next = "E1M3"
+    intertext = clear
+    bossaction = clear
+}
+
+map E1M3
+{
+    levelname = "The Last"
+    endgame = true
+    nointermission = true
+}
+"""
+
+
+def wad_mapinfo(wad):
+    """The shareware maps in an order of our own, by a UMAPINFO lump."""
+    wad.add_lump("UMAPINFO", UMAPINFO_OWN.encode("ascii"))
+
+
+def wad_mapinfo_bad(wad):
+    """A UMAPINFO lump that cannot be read to its end."""
+    wad.add_lump("UMAPINFO", b'map E1M1\n{\n    levelname = "Never closed\n}\n')
+
+
+# A DEHACKED patch of our own, with something for each way a patch says
+# things: a thing's property, a setting of the game, a text replaced by its
+# length, and the two sections of BEX that are read.
+DEHACKED_OWN = """\
+Patch File for DeHackEd v3.0
+# a patch for the tests
+
+Doom version = 19
+Patch format = 6
+
+Thing 2 (Trooper)
+Hit points = 400
+
+Misc 0
+Initial Health = 50
+Initial Bullets = 77
+
+Text 12 9
+E1M1: HangarE1M1: Den
+
+[PARS]
+par 1 1 88
+
+[STRINGS]
+HUSTR_E1M2 = E1M2: Reactor
+"""
+
+
+def wad_dehacked(wad):
+    """The shareware game with a DEHACKED lump."""
+    wad.add_lump("DEHACKED", DEHACKED_OWN.encode("ascii"))
+
+
+# A patch as they are written for Boom: without the line DeHackEd begins
+# its files with, its sections in brackets (one with an empty line in it),
+# flags by their names. With two things in it that cannot be used.
+DEHACKED_BEX = """\
+[PARS]
+par 1 1 99
+
+par 1 2 111
+
+Thing 2 (Trooper)
+Bits = SOLID+SHOOTABLE+COUNTKILL
+No such field = 5
+
+[CODEPTR]
+FRAME 631 = NULL
+FRAME 632 = Mushroom
+"""
+
+
+def wad_dehacked_bex(wad):
+    """The shareware game with a DEHACKED lump in the BEX form."""
+    wad.add_lump("DEHACKED", DEHACKED_BEX.encode("ascii"))
+
+
+def wad_both_lumps(wad):
+    """A par time for E1M1 from each lump: UMAPINFO's is the one that counts."""
+    wad.add_lump("DEHACKED", DEHACKED_OWN.encode("ascii"))
+    wad.add_lump("UMAPINFO", UMAPINFO_OWN.encode("ascii"))
+
+
+WAD_RECIPES = {"tour": wad_tour, "secret": wad_secret, "exitnear": wad_exitnear,
+               "mapinfo": wad_mapinfo, "mapinfo_bad": wad_mapinfo_bad,
+               "dehacked": wad_dehacked, "dehacked_bex": wad_dehacked_bex,
+               "both_lumps": wad_both_lumps}
 
 
 # --------------------------------------------------------------------------
@@ -231,18 +319,111 @@ def no_save(run):
     return [f"a save was written while a demo played: {found}"] if found else []
 
 
-def has_save(slot):
+def has_save(slot, where=None):
+    """A game was saved in this slot (in this directory of the run's, and nowhere else)."""
     def check(run):
-        if not list(run.dir.rglob(f"doomsav{slot}.dsg")):
+        found = [f.parent.name for f in run.dir.rglob(f"doomsav{slot}.dsg")]
+        if not found:
             return [f"no save in slot {slot}"]
+        if where and found != [where]:
+            return [f"save of slot {slot} in {found}, expected in {where}"]
     return check
 
 
-def visited(*maps):
-    """The run went through these maps (of episode 1), in this order."""
+def visited(*maps, episode=None):
+    """The run went through these maps, in this order (and all in this episode)."""
     def check(run):
         got = [l["map"] for l in run.levels]
-        return [] if got == list(maps) else [f"maps visited: {got}, expected {list(maps)}"]
+        bad = [] if got == list(maps) else [f"maps visited: {got}, expected {list(maps)}"]
+        if episode and any(l["episode"] != episode for l in run.levels):
+            bad.append(f"episodes visited: {sorted({l['episode'] for l in run.levels})}, "
+                       f"expected only {episode}")
+        return bad
+    return check
+
+
+def about(map, episode=None, **want):
+    """The level was given this sky, music or title (its WAD can say which)."""
+    def check(run):
+        got = [a for a in run.about
+               if a["map"] == map and episode in (None, a["episode"])]
+        if not got:
+            return [f"map {map} was not reached"]
+        return [f"map {map}: its {k} is {got[0][k]!r}, expected {v!r}"
+                for k, v in want.items() if got[0][k] != v]
+    return check
+
+
+def pars(**expected):
+    """The par times shown after these maps, in seconds (m3=120; -1: none is shown)."""
+    def check(run):
+        got = {f"m{t['map']}": t["par"] for t in run.tallies}
+        return [f"par time after map {m[1:]}: {got.get(m)}, expected {want}"
+                for m, want in expected.items() if got.get(m) != want]
+    return check
+
+
+def floor_of(sector, below=None, at=None):
+    """Where the floor of this sector was when the run ended (-sector N)."""
+    def check(run):
+        got = run.sectors.get(sector, {}).get("floor")
+        if got is None:
+            return [f"sector {sector} was not reported"]
+        if below is not None and not got < below:
+            return [f"the floor of sector {sector} is at {got}, expected below {below}"]
+        if at is not None and got != at:
+            return [f"the floor of sector {sector} is at {got}, expected at {at}"]
+    return check
+
+
+def said(text):
+    """The game printed this, or wrote it as an error."""
+    def check(run):
+        return [] if text in run.out or text in run.err else [f"nothing printed about {text!r}"]
+    return check
+
+
+def hit_points(thing, expected):
+    """What a thing of this type starts with (-thing N, numbered from 1 as in DEHACKED)."""
+    def check(run):
+        got = run.things.get(thing)
+        return [] if got == expected else [f"thing {thing} has {got} hit points, expected {expected}"]
+    return check
+
+
+def flags_of(thing, expected):
+    """A thing type's flags (-thing N)."""
+    def check(run):
+        got = run.flags.get(thing)
+        return [] if got == expected else [
+            f"thing {thing} has the flags {got if got is None else hex(got)}, expected {hex(expected)}"]
+    return check
+
+
+def acts(state, expected):
+    """Whether a state (frame) has an action (-state N)."""
+    def check(run):
+        got = run.states.get(state)
+        return [] if got == expected else [f"state {state}: action {got}, expected {expected}"]
+    return check
+
+
+def player_has(**expected):
+    """What the player had when the run ended (-thing N prints it): health, bullets."""
+    def check(run):
+        return [f"the player's {k} is {run.player.get(k)}, expected {v}"
+                for k, v in expected.items() if run.player.get(k) != v]
+    return check
+
+
+def finales(*parts):
+    """
+    The run showed these parts of a finale and no others, (map, part) each:
+    0 the text, 1 the picture after it, 2 the cast.
+    """
+    def check(run):
+        got = [(f["map"], f["stage"]) for f in run.finales]
+        return [] if got == list(parts) else [f"finale: {got}, expected {list(parts)}"]
     return check
 
 
@@ -553,21 +734,29 @@ def make_sigil2(out, dst=SIGIL2_WAD):
     os.replace(new, dst)
 
 
-def make_sigil2_route(out):
-    """... and maps 1, 2, 3, 9 and 4 end a few steps from their start, map 3 by its secret exit."""
-    make_sigil2(out, out / "route.wad")
-    wad = wadpatch.Wad(out / "route.wad")
-    for n in (1, 2, 3, 9, 4):
-        exit_across(wad.map(f"E1M{n}"), 124 if n == 3 else 52)
-    wad.save(out / "route.wad")
-
-
 def tables_fit(run):
     s = run.stats
     return [f"{name}: all {s[name]} in use, the rest was not drawn"
             for name in ("drawsegs", "vissprites")
             if name in s and s[name] >= s.get(name + "_limit", s[name] + 1)]
 
+
+def has_lump(path, name):
+    try:
+        return any(l[0] == name for l in wadpatch.Wad(ROOT / path).lumps)
+    except (OSError, ValueError):
+        return False
+
+
+# SIGIL comes in two files: one that takes the place of Episode 3 (the
+# "compat" file, for engines that know four episodes) and the regular one,
+# Episode 5, which the engine knows since it took over Crispy Doom's
+# handling of SIGIL and SIGIL II. wads/sigil.wad is what install-wads.sh
+# installs and may be either; the regular one is also looked for under the
+# names it is released with.
+SIGIL_EPISODE = 5 if has_lump("wads/sigil.wad", "E5M1") else 3
+SIGIL_E5 = next((p for p in ("wads/sigil.wad", "wads/SIGIL_V1_23.wad", "wads/SIGIL_v1_21.wad")
+                 if has_lump(p, "E5M1")), "wads/SIGIL_V1_23.wad")
 
 WAD_SETS = (
     # name, IWAD, how the payload loads the PWAD, the PWAD, its maps (episode, map)
@@ -580,9 +769,16 @@ WAD_SETS = (
     ("master", "doom2", "-file " + str(ROOT / "wads/masterlevels.wad"), "wads/masterlevels.wad",
      [(0, m) for m in range(1, 22)]),
     ("sigil", "doom", "-file " + str(ROOT / "wads/sigil.wad"), "wads/sigil.wad",
-     [(3, m) for m in range(1, 10)]),
+     [(SIGIL_EPISODE, m) for m in range(1, 10)]),
+    # ... converted to Episode 1, for an engine that does not know Episode 6
     ("sigil2", "doom", SIGIL2, "wads/sigil2.wad", [(1, m) for m in range(1, 10)]),
-)
+    # ... and as released
+    ("sigil2", "doom", "-merge " + str(ROOT / "wads/sigil2.wad"), "wads/sigil2.wad",
+     [(6, m) for m in range(1, 10)]),
+) + ((
+    # the regular SIGIL, when wads/sigil.wad is the other one
+    ("sigil", "doom", "-file " + str(ROOT / SIGIL_E5), SIGIL_E5, [(5, m) for m in range(1, 10)]),
+) if SIGIL_E5 != "wads/sigil.wad" else ())
 for name, iwad, load, pwad, maps in WAD_SETS:
     for e, m in maps:
         where = f"e{e}m{m}" if e else f"map{m:02d}"
@@ -592,12 +788,215 @@ for name, iwad, load, pwad, maps in WAD_SETS:
              tics=10 ** 6, hash=0, golden=False, slow=True, check=tables_fit, timeout=900,
              doc=f"{name}, {where.upper()}: the camera at every thing")
 
-case("wads-sigil2-route", "wads", "-merge {out}/route.wad -nomonsters -warp 1 1 " + keys(*TOUR_KEYS),
-     wad="doom", needs=("wads/sigil2.wad",), setup=make_sigil2_route, tics=700, hash=0,
-     golden=False, slow=True, check=visited(1, 2, 3, 9, 4),
-     doc="SIGIL II: the secret exit of map 3 leads to map 9, and that to map 4")
+# What happens between the maps: -leave ends each a second after it starts,
+# a key now and then gets past the intermission and the texts.
+NEXT_KEYS = keys(*[(t, USE) for t in range(20, 3000, 25)])
+
+case("wads-sigil2-route", "wads",
+     f"{SIGIL2} -nomonsters -warp 1 1 -leave 35 -leavesecret 3 " + NEXT_KEYS,
+     wad="doom", needs=("wads/sigil2.wad",), setup=make_sigil2, tics=1300, hash=0,
+     golden=False, slow=True, check=visited(1, 2, 3, 9, 4, 5, 6, 7, 8),
+     doc="SIGIL II: all its maps in order; the secret exit of map 3 leads to map 9, and that to map 4")
+case("savedir", "play",
+     "-warp 1 1 -savedir {out}/kept-apart " + keys((60, F2), (66, ENTER), (72, ENTER)),
+     tics=200, hash=0, golden=False, check=has_save(0, "kept-apart"),
+     doc="-savedir: games are saved in the directory given, which is made")
+# UMAPINFO on the shareware maps (the WADs that bring a lump of their own
+# are further down: they need the files).
+case("mapinfo", "play", "-nomonsters -warp 1 1 -leave 35 -leavesecret 1 " + NEXT_KEYS,
+     wad="mapinfo", tics=1100, hash=0, golden=False,
+     check=all_of(visited(1, 9, 3), finales((1, 0), (3, 1)),
+                  about(1, title="First: Hangar Again", music="D_E1M4"),
+                  about(9, title="Between", music="D_E1M9"),
+                  about(3, title="E1M3: The Last"),
+                  pars(m1=77, m9=165, m3=None)),
+     doc="UMAPINFO: names and labels, music, a par time, the next map by either exit, "
+         "a text after a secret exit and none where it is cleared, the game's end "
+         "without a tally; comments and an unknown property are passed over")
+case("mapinfo-off", "play", "-nomapinfo -nomonsters -warp 1 1 -leave 35 -leavesecret 1 " + NEXT_KEYS,
+     wad="mapinfo", tics=450, hash=0, golden=False,
+     check=all_of(visited(1, 9, 4, 5), about(1, title="E1M1: Hangar", music="D_E1M1"),
+                  pars(m1=30)),
+     doc="-nomapinfo: the lump is not read, the game is as it always was")
+case("mapinfo-bad", "play", "-nomonsters -warp 1 1 -leave 35 " + NEXT_KEYS,
+     wad="mapinfo_bad", tics=300, hash=0, golden=False,
+     check=all_of(visited(1, 2, 3), about(1, title="E1M1: Hangar"), said("UMAPINFO, line 3")),
+     doc="UMAPINFO that cannot be read: said, and the game is as it always was")
+# DEHACKED on the shareware game.
+case("dehacked", "play", "-nomonsters -warp 1 1 -leave 35 -thing 2 " + NEXT_KEYS,
+     wad="dehacked", tics=300, hash=0, golden=False,
+     check=all_of(visited(1, 2, 3), said("DEHACKED: 1 lump"),
+                  about(1, title="E1M1: Den"), about(2, title="E1M2: Reactor"),
+                  pars(m1=88, m2=75), hit_points(2, 400), player_has(health=50, bullets=77)),
+     doc="DEHACKED: a thing's hit points, the player's start, a text replaced, "
+         "a par time and a named text of BEX")
+case("dehacked-off", "play", "-nodehlump -nomonsters -warp 1 1 -leave 35 -thing 2 " + NEXT_KEYS,
+     wad="dehacked", tics=300, hash=0, golden=False,
+     check=all_of(visited(1, 2, 3), about(1, title="E1M1: Hangar"),
+                  about(2, title="E1M2: Nuclear Plant"),
+                  pars(m1=30), hit_points(2, 20), flags_of(2, 0x400006),
+                  player_has(health=100, bullets=50)),
+     doc="-nodehlump: the lump is not read, the game is as it always was")
+case("dehacked-bex-off", "play", "-nodehlump -nomonsters -warp 1 1 -leave 35 -thing 2 -state 631",
+     wad="dehacked_bex", tics=60, hash=0, golden=False,
+     check=all_of(acts(631, True), flags_of(2, 0x400006)),
+     doc="-nodehlump with the BEX patch: the code pointer is where it was")
+case("dehacked-bex", "play", "-nomonsters -warp 1 1 -leave 35 -thing 2 -state 631 " + NEXT_KEYS,
+     wad="dehacked_bex", tics=300, hash=0, golden=False,
+     check=all_of(visited(1, 2, 3), pars(m1=99, m2=111),
+                  hit_points(2, 20), flags_of(2, 0x400006), acts(631, False),
+                  said("Field named 'No such field' not found"),
+                  said("Invalid mnemonic 'Mushroom'")),
+     doc="DEHACKED in the BEX form, without DeHackEd's first line: par times on both "
+         "sides of an empty line, flags by name, a code pointer taken away; a field "
+         "and a pointer that do not exist are said and passed over")
+case("dehacked-mapinfo", "play", "-nomonsters -warp 1 1 -leave 35 -leavesecret 1 -thing 2 " + NEXT_KEYS,
+     wad="both_lumps", tics=300, hash=0, golden=False,
+     check=all_of(about(1, title="First: Hangar Again"), pars(m1=77), hit_points(2, 400)),
+     doc="both lumps: the par time and the name of a map are UMAPINFO's, the rest is the patch's")
 case("wads-sigil2-save", "wads",
      f"{SIGIL2} -skill 4 -warp 1 7 " + keys((60, F2), (66, ENTER), (72, ENTER)),
      wad="doom", needs=("wads/sigil2.wad",), setup=make_sigil2, tics=200, hash=0,
      golden=False, slow=True, check=all_of(has_save(0), visited(7)),
      doc="SIGIL II: a save on its largest map, larger than the original game allows")
+
+
+NERVE = "-file " + str(ROOT / "wads/nerve.wad")       # known to the engine by its file name
+# what its maps are given: by the WAD's UMAPINFO and by the engine's own
+# rules alike (the title's first letter apart)
+NERVE_HAS = all_of(about(3, sky="SKY1", music="D_DOOM"), about(4, sky="SKY3", music="D_SHAWN"),
+                   about(9, sky="SKY1", music="D_DDTBLU"), pars(m1=75, m4=105, m9=135, m5=210))
+case("wads-nerve-route", "wads", f"{NERVE} -nomonsters -warp 1 -leave 35 -leavesecret 4 " + NEXT_KEYS,
+     wad="doom2", needs=("wads/nerve.wad",), tics=1500, hash=0, golden=False, slow=True,
+     check=all_of(visited(1, 2, 3, 4, 9, 5, 6, 7, 8), finales((8, 0), (8, 2)), NERVE_HAS),
+     doc="No Rest for the Living: all its maps in order, the secret one after map 4; "
+         "no text after map 6, the text and the cast after map 8")
+
+# SIGIL II and SIGIL as released: Episodes 6 and 5, which the engine knows
+# since it took over Crispy Doom's handling of the two.
+SIGIL2_E6 = "-merge " + str(ROOT / "wads/sigil2.wad")
+# what the maps of the two are given, by the WAD's UMAPINFO and by the
+# engine's own rules alike: the sky is the one of 128 rows in both cases
+SIGIL2_HAS = all_of(about(1, sky="SKY6_ZD", music="D_E6M1", title="E6M1: Cursed Darkness"),
+                    about(9, sky="SKY6_ZD", music="D_E6M9", title="E6M9: Shattered Homecoming"),
+                    pars(m1=480, m3=240, m9=450))
+SIGIL_HAS = all_of(about(1, sky="SKY5_ZD", music="D_E5M1", title="E5M1: Baphomet's Demesne"),
+                   about(9, sky="SKY5_ZD", music="D_E5M9", title="E5M9: Realm of Iblis"),
+                   pars(m1=90, m6=420, m9=660))
+case("wads-sigil2-e6-route", "wads",
+     f"{SIGIL2_E6} -nomonsters -warp 6 1 -leave 35 -leavesecret 3 " + NEXT_KEYS,
+     wad="doom", needs=("wads/sigil2.wad",), tics=2400, hash=0, golden=False, slow=True,
+     check=all_of(visited(1, 2, 3, 9, 4, 5, 6, 7, 8, episode=6), finales((8, 0), (8, 1)),
+                  SIGIL2_HAS, pars(m8=390)),
+     doc="SIGIL II as Episode 6: all its maps in order, the secret one after map 3; "
+         "after map 8 its tally, its closing text, then its picture")
+
+SIGIL_AS_E5 = "-file " + str(ROOT / SIGIL_E5)
+case("wads-sigil-e5-route", "wads",
+     f"{SIGIL_AS_E5} -nomonsters -warp 5 1 -leave 35 -leavesecret 6 " + NEXT_KEYS,
+     wad="doom", needs=(SIGIL_E5,), tics=2400, hash=0, golden=False, slow=True,
+     check=all_of(visited(1, 2, 3, 4, 5, 6, 9, 7, 8, episode=5), finales((8, 0), (8, 1)),
+                  SIGIL_HAS, pars(m8=300)),
+     doc="SIGIL as Episode 5: all its maps in order, the secret one after map 6; "
+         "after map 8 its tally, its closing text, then its picture")
+
+# The same three by the engine's own rules for them (neither lump read),
+# which a release of the WAD without the lumps is played by.
+case("wads-nerve-route-plain", "wads",
+     f"{NERVE} -nomapinfo -nodehlump -nomonsters -warp 1 -leave 35 -leavesecret 4 " + NEXT_KEYS,
+     wad="doom2", needs=("wads/nerve.wad",), tics=1500, hash=0, golden=False, slow=True,
+     check=all_of(visited(1, 2, 3, 4, 9, 5, 6, 7, 8), finales((8, 0), (8, 2)), NERVE_HAS,
+                  about(1, title="level 1: The Earth Base")),
+     doc="No Rest for the Living with its lumps not read: the same order and ending, "
+         "the same skies, music and par times")
+case("wads-sigil2-e6-route-plain", "wads",
+     f"{SIGIL2_E6} -nomapinfo -nodehlump -nomonsters -warp 6 1 -leave 35 -leavesecret 3 " + NEXT_KEYS,
+     wad="doom", needs=("wads/sigil2.wad",), tics=2400, hash=0, golden=False, slow=True,
+     check=all_of(visited(1, 2, 3, 9, 4, 5, 6, 7, 8, episode=6), finales((8, 0), (8, 1)),
+                  SIGIL2_HAS, pars(m8=None)),
+     doc="SIGIL II as Episode 6 with its lumps not read: the same order, sky, music "
+         "and par times; no tally after map 8")
+case("wads-sigil-e5-route-plain", "wads",
+     f"{SIGIL_AS_E5} -nomapinfo -nodehlump -nomonsters -warp 5 1 -leave 35 -leavesecret 6 " + NEXT_KEYS,
+     wad="doom", needs=(SIGIL_E5,), tics=2400, hash=0, golden=False, slow=True,
+     check=all_of(visited(1, 2, 3, 4, 5, 6, 9, 7, 8, episode=5), finales((8, 0), (8, 1)),
+                  SIGIL_HAS, pars(m8=None)),
+     doc="SIGIL as Episode 5 with its lumps not read: the same order, sky, music "
+         "and par times; no tally after map 8")
+
+# The Master Levels, in the order of the 2024 release: DOOM II's maps 1 to
+# 21 are replaced, and all that is theirs alone (names, skies, music, the
+# secret level behind map 18, what a dead boss does on maps 19 and 20, the
+# ending after map 20) is in the WAD's UMAPINFO lump.
+MASTER = "-file " + str(ROOT / "wads/masterlevels.wad")
+case("wads-master-route", "wads",
+     f"{MASTER} -nomonsters -warp 1 -leave 35 -leavesecret 18 " + NEXT_KEYS,
+     wad="doom2", needs=("wads/masterlevels.wad",), tics=2300, hash=0, golden=False, slow=True,
+     check=all_of(visited(*range(1, 19), 21, 19, 20), finales((20, 0), (20, 2)),
+                  about(1, sky="SKYM1", music="D_DM2INT", title="Level 1: Attack"),
+                  about(10, sky="SKY3", music="D_VICTOR", title="Level 10: Black Tower"),
+                  about(15, sky="SKYM2", music="D_E1M8", title="Level 15: Vesperas"),
+                  about(21, sky="SKYM3", music="D_OPENIN", title="Level ?: Bad Dream"),
+                  pars(m1=-1, m6=-1, m20=-1)),
+     doc="Master Levels: its 21 maps in the WAD's order, the secret one after map 18; "
+         "names, skies and music as the WAD has them; no text of DOOM II's after maps "
+         "6 and 11, no par times; its own text and the cast after map 20")
+case("wads-master-boss19", "wads", f"{MASTER} -warp 19 -massacre 10 -sector 320",
+     wad="doom2", needs=("wads/masterlevels.wad",), tics=500, hash=0, golden=False, slow=True,
+     check=floor_of(320, below=108),
+     doc="Master Levels, map 19: the way on opens when its mancubus has died")
+case("wads-master-boss19-plain", "wads",
+     f"{MASTER} -nomapinfo -warp 19 -massacre 10 -sector 320",
+     wad="doom2", needs=("wads/masterlevels.wad",), tics=500, hash=0, golden=False, slow=True,
+     check=floor_of(320, at=108),
+     doc="Master Levels, map 19 with the UMAPINFO not read: DOOM II has that only on map 7")
+case("wads-master-boss20", "wads", f"{MASTER} -warp 20 -massacre 10 -sector 44",
+     wad="doom2", needs=("wads/masterlevels.wad",), tics=500, hash=0, golden=False, slow=True,
+     check=floor_of(44, below=128),
+     doc="Master Levels, map 20: the way on opens when its mancubi have died")
+
+# SIGIL II's patch gives the spider mastermind 9000 hit points, in every
+# episode; the engine keeps DOOM's 3000 outside Episode 6 (as Crispy Doom).
+for episode, points, plain in ((6, 9000, False), (3, 3000, False), (6, 9000, True)):
+    case(f"wads-sigil2-e{episode}-boss" + ("-plain" if plain else ""), "wads",
+         f"{SIGIL2_E6} {'-nomapinfo -nodehlump ' if plain else ''}-warp {episode} 8 -thing 20",
+         wad="doom", needs=("wads/sigil2.wad",), tics=100, hash=0, golden=False, slow=True,
+         check=all_of(visited(8, episode=episode), hit_points(20, points)),
+         doc=f"SIGIL II loaded, Episode {episode}: the spider mastermind has {points} hit points"
+             + (" (lumps not read)" if plain else ""))
+
+# The other file of SIGIL, which takes the place of Episode 3, says what it
+# can in a DEHACKED patch: level names, par times, and that the death of
+# the spider mastermind (state 631 is the last of it) ends nothing.
+if SIGIL_EPISODE == 3:
+    case("wads-sigil-compat-patch", "wads",
+         "-file " + str(ROOT / "wads/sigil.wad") + " -nomonsters -warp 3 1 -leave 35 -state 631 "
+         + NEXT_KEYS,
+         wad="doom", needs=("wads/sigil.wad",), tics=300, hash=0, golden=False, slow=True,
+         check=all_of(visited(1, 2, 3, episode=3),
+                      about(1, episode=3, title="E3M1: Baphomet's Demesne"),
+                      about(2, episode=3, title="E3M2: Sheol"),
+                      pars(m1=90, m2=150), acts(631, False)),
+         doc="SIGIL in the place of Episode 3: its level names, par times and boss rule "
+             "from its DEHACKED patch")
+    case("wads-sigil-compat-patch-off", "wads",
+         "-file " + str(ROOT / "wads/sigil.wad") + " -nodehlump -nomonsters -warp 3 1 -leave 35 "
+         "-state 631 " + NEXT_KEYS,
+         wad="doom", needs=("wads/sigil.wad",), tics=300, hash=0, golden=False, slow=True,
+         check=all_of(about(1, episode=3, title="E3M1: Hell Keep"), pars(m1=90, m2=45),
+                      acts(631, True)),
+         doc="... and with -nodehlump: Episode 3's names, par times and boss rule")
+
+# The episode menu: the fifth entry is SIGIL or, without it, SIGIL II; the
+# entry comes from the WAD's UMAPINFO, or from the engine's own rule.
+NEW_GAME_5 = keys((40, ESC), (46, ENTER), (52, DOWN), (58, DOWN), (64, DOWN), (70, DOWN),
+                  (76, ENTER), (82, ENTER))
+for name, load, pwad, episode in (("sigil-e5", SIGIL_AS_E5, SIGIL_E5, 5),
+                                  ("sigil2-e6", SIGIL2_E6, "wads/sigil2.wad", 6)):
+    for plain in ("", "-plain"):
+        case(f"wads-{name}-menu{plain}", "wads",
+             f"{load} {'-nomapinfo ' if plain else ''}" + NEW_GAME_5,
+             wad="doom", needs=(pwad,), tics=200, hash=0, golden=False, slow=True,
+             check=visited(1, episode=episode),
+             doc=f"New Game, fifth entry: Episode {episode}"
+                 + (" (UMAPINFO not read)" if plain else ""))

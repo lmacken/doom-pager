@@ -131,6 +131,14 @@ class Run:
     hashes: list = dataclasses.field(default_factory=list)      # "tic sim pix"
     stats: dict = dataclasses.field(default_factory=dict)
     levels: list = dataclasses.field(default_factory=list)
+    finales: list = dataclasses.field(default_factory=list)
+    about: list = dataclasses.field(default_factory=list)       # what each level was given
+    tallies: list = dataclasses.field(default_factory=list)     # each tally: par time, next map
+    sectors: dict = dataclasses.field(default_factory=dict)     # -sector N: its heights at the end
+    things: dict = dataclasses.field(default_factory=dict)      # -thing N: the hit points it is given
+    flags: dict = dataclasses.field(default_factory=dict)       # -thing N: its flags
+    states: dict = dataclasses.field(default_factory=dict)      # -state N: whether it has an action
+    player: dict = dataclasses.field(default_factory=dict)      # -thing N: what the player had at the end
     trace: list = dataclasses.field(default_factory=list)       # (frame, tic, ms, angle, x, y, z)
     pictures: dict = dataclasses.field(default_factory=dict)    # key -> ppm path
     metrics: dict = dataclasses.field(default_factory=dict)
@@ -350,6 +358,24 @@ def read_game(run):
         elif f[0] == "level" and len(f) == 7:   # level E M tic T zone_free N
             run.levels.append({"episode": int(f[1]), "map": int(f[2]),
                                "tic": int(f[4]), "zone_free": int(f[6])})
+        elif f[0] == "finale" and len(f) == 7:  # finale E M tic T stage S
+            run.finales.append({"episode": int(f[1]), "map": int(f[2]),
+                                "tic": int(f[4]), "stage": int(f[6])})
+        elif f[0] == "about" and len(f) >= 8:   # about E M sky S music L title ...
+            run.about.append({"episode": int(f[1]), "map": int(f[2]), "sky": f[4],
+                              "music": f[6], "title": " ".join(f[8:])})
+        elif f[0] == "tally" and len(f) == 10:  # tally E M tic T par P next E M
+            run.tallies.append({"episode": int(f[1]), "map": int(f[2]), "tic": int(f[4]),
+                                "par": int(f[6]), "next": (int(f[8]), int(f[9]))})
+        elif f[0] == "sector" and len(f) == 6:  # sector N floor F ceiling C
+            run.sectors[int(f[1])] = {"floor": int(f[3]), "ceiling": int(f[5])}
+        elif f[0] == "thing" and len(f) == 6:   # thing N health H flags F
+            run.things[int(f[1])] = int(f[3])
+            run.flags[int(f[1])] = int(f[5], 16)
+        elif f[0] == "state" and len(f) == 4:   # state N action A
+            run.states[int(f[1])] = bool(int(f[3]))
+        elif f[0] == "player" and len(f) == 5:  # player health H bullets B
+            run.player = {"health": int(f[2]), "bullets": int(f[4])}
         elif f[0] == "trace" and len(f) == 8:
             run.trace.append(tuple(int(v) for v in f[1:]))
     m = re.search(r"headless: end at tic (\d+) after (\d+) frames", run.out)

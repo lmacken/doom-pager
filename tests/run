@@ -30,6 +30,7 @@ import harness as H            # noqa: E402
 OWN_SOURCES = [
     "pager_blit.c", "pager_extras.c", "i_pagersound.c", "opl_pager.c",
     "i_buzzer.c", "doomgeneric_linuxvt.c", "doomgeneric_headless.c",
+    "u_mapinfo.c",
 ]
 
 

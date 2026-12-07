@@ -31,6 +31,17 @@ class Wad:
         with open(path, "wb") as f:
             f.write(self.data)
 
+    def add_lump(self, name, data):
+        """One more lump, after all the others."""
+        _, count, diroff = struct.unpack_from("<4sii", self.data, 0)
+        directory = bytes(self.data[diroff:diroff + 16 * count])
+        self.data += b"\0" * (-len(self.data) % 4)
+        off = len(self.data)
+        self.data += data + b"\0" * (-len(data) % 4)
+        struct.pack_into("<ii", self.data, 4, count + 1, len(self.data))
+        self.data += directory + struct.pack("<ii8s", off, len(data), name.encode("ascii"))
+        self.lumps.append((name, off, len(data)))
+
     def map(self, name):
         return Map(self, name)
 

@@ -71,12 +71,12 @@ The cases, by group (`tests/run --list` names them all):
 |---|---|---|
 | `demo` | 9 | the three demos of the IWAD, at both resolutions; the Pager extras must not change them |
 | `render` | 19 | each display option, the title and wipe, screen sizes, automap, every menu, interpolation |
-| `play` | 15 | scripted play: walking, auto use, autosave and death, secrets, save and load, cheats, effects |
+| `play` | 24 | scripted play: walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
 | `stress` | 17 | every map and intermission, every map loaded three times, random input on each map at the hard skills, odd frame pacing, the title loop |
 | `sound` | 7 | the sound module rendered to files through `sndlab` |
 | `perf` | 8 | instruction counts, see below |
 | `ext` | 15 | demos and random input on doom.wad, doom2.wad, tnt.wad, plutonia.wad when `wads/` has them; skipped otherwise |
-| `wads` | 182 | what `install-wads.sh` installs, loaded the way its payloads load it: the camera at every thing of every map (`-sweep`) of DOOM, DOOM II, TNT, Plutonia, No Rest for the Living, the Master Levels, SIGIL and SIGIL II, where each level has to load, every view has to draw and no wall or sprite may be left out for want of room in its table; SIGIL II's secret exit (map 3 to 9 to 4) and a save on its largest map. All slow (45 s together): `--full` or `'wads-*'`. Skipped where `wads/` lacks the file |
+| `wads` | 219 | what `install-wads.sh` installs, loaded the way its payloads load it: the camera at every thing of every map (`-sweep`) of DOOM, DOOM II, TNT, Plutonia, No Rest for the Living, the Master Levels, SIGIL and SIGIL II (both as Episodes 5 and 6 and as the files that take the place of Episodes 3 and 1), where each level has to load, every view has to draw and no wall or sprite may be left out for want of room in its table; what happens between the maps of No Rest for the Living, the Master Levels, SIGIL and SIGIL II (`-leave`): all of them in order with the secret one, their names, skies, music and par times, then the text and the cast or picture, for the three that the engine has rules of its own for both by their UMAPINFO lump and without it (`-plain`); what the death of the mancubi sets off on the Master Levels' maps 19 and 20; SIGIL and SIGIL II in the episode menu; the hit points of SIGIL II's last boss, in its episode and outside; the compat file of SIGIL with its DEHACKED patch and without; a save on SIGIL II's largest map. All slow (50 s together): `--full` or `'wads-*'`. Skipped where `wads/` lacks the file (the regular SIGIL may be `wads/sigil.wad` or `wads/SIGIL_V1_23.wad`) |
 
 ## When a case fails
 
@@ -230,11 +230,21 @@ The backend's options, all usable in `args` (the full list is at the top of
 | `-frametime MS` | virtual time per frame: 28 is about one frame per tic, 9 gives three |
 | `-dump T,...` / `-dumpframes N,...` | write frames, by tic or by frame number |
 | `-trace` | print the player's position every frame (`run.at(tic)` in a check) |
+| `-leave N`, `-leavesecret M` | end every level N tics after it starts, map M by its secret exit: for what happens between maps (`visited()` and `finales()` read the `level` and `finale` lines; `about()` and `pars()` the `about` line of each level, with its sky, music and the title on the automap, and the `tally` line of each intermission, with the par time shown and the map that follows) |
+| `-massacre N` | every monster dies N tics into a level: for what the death of the last one sets off |
+| `-sector N` | print the floor and ceiling of sector N when the run ends (`floor_of()`) |
+| `-thing N` | print the hit points and flags that thing N is given, numbered from 1 as DEHACKED numbers them, and the player's health and bullets (`hit_points()`, `flags_of()`, `player_has()`) |
+| `-state N` | print whether state N has an action (`acts()`) |
 | `-hash [N]`, `-stats`, `-marks` | what the harness reads; it adds them itself |
 
 Keys held when a level loads are forgotten by the game: a script presses
 them again. `-file` is refused with the shareware IWAD, so a test map is a
-patched copy of the IWAD (`wadpatch.py`, `WAD_RECIPES`).
+patched copy of the IWAD (`wadpatch.py`, `WAD_RECIPES`); a lump can be
+added to the copy as well (`add_lump()`: the `mapinfo` cases give the
+shareware maps a UMAPINFO lump of their own, the `dehacked` cases a
+DEHACKED patch). The engine's `-nomapinfo` and `-nodehlump` leave those
+lumps of all WADs unread: the `-plain` cases play a WAD by the rules the
+engine has for it without them.
 
 ## What is not tested
 
