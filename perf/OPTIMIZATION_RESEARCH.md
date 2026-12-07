@@ -1731,6 +1731,108 @@ brought back by that press at once.
 
 ---
 
+## 20. Regression tests (2026-12-06)
+
+Until now each round of work was checked with what was at hand:
+`tools/compare-builds.py`, a one-off script for the audit, the sound
+scenes. `tests/run` replaces that with one command that builds the engine
+as it is in the working tree and runs it under emulation through 89
+situations (157 with `--asan`), in about two minutes of building and half a
+minute of running. How to use it, what each case is and how to add one:
+`tests/README.md`. What follows is what it measures now and what building
+it turned up.
+
+### 20.1 How it works
+
+- The test backend (`HEADLESS=1`) got four options: `-hash` (a checksum of
+  the play simulation and one chained over every frame, every 35 tics),
+  `-stats` (the fullest the renderer's fixed tables were, the least free
+  zone memory, free memory at each level start), `-marks` (a marker system
+  call at the start and end of each frame) and `-monkey SEED` (random but
+  repeatable input).
+- A QEMU plugin (`tests/emu/insncount.c`) counts instructions between the
+  markers, and can model the first-level caches. qemu-user 7.2,
+  `-cpu 24KEc`, in the podman image `pager-test`.
+- References are in `tests/golden/`: per case the checksums, the statistics
+  and the sha256 of chosen frames; the frames themselves as PNG (76, 2.4 MB
+  with everything else).
+- `--asan`: the same source built for the host with the address sanitizer
+  and a malloc-backed zone (`make HOST=1 HEADLESS=1 SANITIZE=address`).
+  Each case of the default build is run on it too and has to give the same
+  game state and the same frames as the MIPS build.
+
+### 20.2 The baseline
+
+Instructions per frame, timedemo, default options (HUD, linear sky, 480x222
+unless said):
+
+| | mean | 95th pct | worst |
+|---|---|---|---|
+| DEMO1 | 2,036,212 | 2,331,059 | 2,840,067 |
+| DEMO2 | 2,001,086 | 2,268,599 | 2,543,691 |
+| DEMO3 | 2,036,496 | 2,408,055 | 2,862,681 |
+| DEMO3, status bar and DOOM's sky | 1,902,491 | 2,257,225 | 2,691,131 |
+| DEMO3, 320x200 build | 1,761,558 | 2,062,399 | 2,611,752 |
+| DEMO3 played at 25 frames a second, interpolating | 2,062,765 | 2,446,815 | 2,863,857 |
+
+- Of a frame, the conversion to the panel's format is 582,347 instructions
+  at 480x222 (29 %) and 726,403 at 320x200 stretched (41 %). The game alone,
+  nothing drawn: 59,123 per tic (3 %).
+- Cache model on DEMO3 (32 KB data, 64 KB instructions, 4-way, 32-byte
+  lines: assumed, not read off the device): 23,041 data misses and 647
+  instruction misses per frame.
+- From launch to the first frame: 18.4 million instructions.
+- The sound module, per second of audio: 3.9 to 6.5 million with the pulse
+  music, 14.6 million with the software OPL2.
+- Device binary: 930,064 bytes.
+
+These are counts, not times. They say whether a change makes the game do
+more or less work; what a frame takes on the Pager also depends on what
+kind of instructions they are, on the caches and on the panel driver, none
+of which a count sees. The cache model's miss count for instructions moved
+by 2 % from a change that added no code that runs in that case (a flush
+after a print that the case does not make): layout, which is real on the
+device as well but not something this model predicts.
+
+### 20.3 What the address sanitizer found
+
+All four are in the original game; the first three were fixed, the fourth
+is two known reports.
+
+| Found | Done |
+|---|---|
+| `P_RunThinkers` freed a thinker and then read its `next` pointer out of the freed block | The pointer is read first, as in Chocolate Doom. Same game; 0.36 % fewer instructions per tic of game logic |
+| `R_RenderSegLoop` indexed `finetangent` with 4096, one past its end, for a wall all but edge-on (found in DEMO1 of plutonia.wad) | The index is wrapped: the table is one period of the tangent. No frame of any demo or random run changed; the instruction count is the same to the instruction |
+| The first screen wipe started from the screen buffer before anything was drawn into it | The buffer is cleared when allocated. No change on the Pager, where that memory happened to be zero |
+| The column drawers read up to 127 bytes past the end of a patch or composite texture (`(frac>>16)&127` whatever the height; a sprite's first row rounding to -1 gives 127) | Not changed in the game. Test builds put 128 zeroed bytes behind each lump and composite (`LUMP_SLACK`), so that the sanitizer can tell this from a real overrun and test pictures do not depend on the allocator |
+| `P_ZMovement` and `P_DeathThink` follow `target` and `attacker` to a thing that has been removed | Left: the game has always done this, and with the zone the old block is still readable. Listed as known in the tests |
+
+The fourth shows on the Pager: with and without the slack, the MIPS test
+build of DEMO3 differs in 25 pixels over 9 of its 2134 frames, a run of one
+to seven pixels along the top of a small sprite, in whatever colour the
+byte behind the lump maps to. A fix in the game (keeping the row inside
+the post in `R_DrawMaskedColumn`) would change pictures and has not been
+tried.
+
+### 20.4 Does it catch anything?
+
+Six deliberately broken builds, each caught by the part meant for it: a
+change in movement (state checksums of every demo, from the first
+checkpoint), a change in wall lighting (pictures only, with diff images), a
+4 % slowdown (the 2 % gate on instructions per frame), a crash, a 10 KB
+leak per level (`levels`: free memory on the third visit against the
+second), and a read one element past an array (only the sanitizer build).
+The table is in `tests/README.md`.
+
+### 20.5 Not covered
+
+The panel driver, buttons, motor and lights themselves (the device backend
+is compiled, never run); sound within the game (the module is tested on its
+own through `sndlab`); network play; anything to do with time on the real
+CPU; the payload scripts.
+
+---
+
 ## Appendix A: Test Results Archive
 
 ### A.1 Prefetch Matrix Test (2026-01-11)

@@ -1,0 +1,24 @@
+{
+ "definition": "hl doom1 -warp 1 1 -trace -keys 40:173:40 -alwaysrun 1 -alwaysrun 0 -autouse 0 -autosave 0 -secrets 0 -crosshair 0 -vibrate 0 -leds 0 end=frames tics=100 hash=35",
+ "end_tic": 100,
+ "hash": [
+  "35 4fdbd569a1bbd5ac bab783966afcbcba",
+  "70 f0ab41beb3d7664e 1ef00de27e88b664"
+ ],
+ "stats": {
+  "frames": 137,
+  "tics": 100,
+  "same_tic": 43,
+  "skipped_tics": 6,
+  "visplanes": 30,
+  "drawsegs": 48,
+  "drawsegs_limit": 512,
+  "vissprites": 10,
+  "vissprites_limit": 256,
+  "openings_left": 59266,
+  "things": 92,
+  "zone_free": 7632200,
+  "zone_free_limit": 8388608
+ },
+ "frames": {}
+}

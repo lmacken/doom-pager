@@ -1,0 +1,18 @@
+# pager-test: what tests/run needs on top of the pager-qemu image.
+#
+#   qemu-user     the dynamically linked qemu-mipsel. Unlike the static one
+#                 that tools/pager-emu uses, it can load plugins, which is
+#                 how instructions are counted (emu/insncount.c).
+#   gcc, libc     to build that plugin, and the native build the address
+#                 sanitizer runs on (tests/run --asan)
+#   qemu-plugin.h the plugin interface of this qemu (7.2, Debian 12); the
+#                 Debian packages do not ship it
+#
+# Built by tests/setup.sh.
+FROM localhost/pager-qemu
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends qemu-user gcc libc6-dev wget ca-certificates \
+ && wget -q -O /usr/local/include/qemu-plugin.h \
+      https://gitlab.com/qemu-project/qemu/-/raw/v7.2.0/include/qemu/qemu-plugin.h \
+ && grep -q qemu_plugin_register_vcpu_syscall_cb /usr/local/include/qemu-plugin.h \
+ && rm -rf /var/lib/apt/lists/*

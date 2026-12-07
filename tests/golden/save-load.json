@@ -1,0 +1,37 @@
+{
+ "definition": "hl doom1 -warp 1 1 -trace -keys 20:173:30,90:188,96:13,102:13,120:174:30,160:173:80,260:189,266:13,300:173:40 -alwaysrun 0 -autouse 0 -autosave 0 -secrets 0 -crosshair 0 -vibrate 0 -leds 0 end=frames tics=420 hash=35",
+ "end_tic": 420,
+ "hash": [
+  "35 42ef882b6f565bf0 b262cdb35c0b70bc",
+  "70 15c2ea94043c1e28 dc8c6f126c5ca165",
+  "105 b86336429023b7f1 359c68dcbfe9e0a4",
+  "140 8832ffd3a769bdc3 f7d3a61fc907347e",
+  "175 112a7ecd8ce5b2c1 5e90e72cd30b31e2",
+  "210 6fef46198006576b abaf3ae66d552249",
+  "245 4e1cdebf679fa1c4 b471be9cc34f6c97",
+  "280 e2f4eb1fea361080 59d451dfd4cdb10b",
+  "315 e805b0eb654f96d7 30daad0141bdca47",
+  "350 5111248c9b2272bf 8680d29a94b36ae3",
+  "385 7c184e6083a91b5b 76e3c384faa4214f",
+  "420 d1b132652e80ad88 0e14c23d50c353e4"
+ ],
+ "stats": {
+  "frames": 491,
+  "tics": 420,
+  "same_tic": 85,
+  "skipped_tics": 14,
+  "visplanes": 30,
+  "drawsegs": 48,
+  "drawsegs_limit": 512,
+  "vissprites": 23,
+  "vissprites_limit": 256,
+  "openings_left": 59263,
+  "things": 92,
+  "zone_free": 7632200,
+  "zone_free_limit": 8388608
+ },
+ "frames": {
+  "00110": "850232f44d08036f8ba0d200e09ec9ef2c793beec7ceac278849bb4e75c96a24",
+  "00290": "5ca79177f6c16b865a6a47e56dcb223b8c2c73913369f2403afc070694e32a70"
+ }
+}

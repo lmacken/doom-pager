@@ -1,0 +1,44 @@
+{
+ "definition": "hl doom1  end=frames tics=600 hash=35",
+ "end_tic": 600,
+ "hash": [
+  "35 c82aa925f92be8e5 057ac17f7e16e73d",
+  "70 eb68864b014e1e45 8a5813e77b469d17",
+  "105 14081c0dfefa24ac 65da2db765705751",
+  "140 a62b7c610fe33800 a2d4c738ba638fab",
+  "177 9b70f585655c040e e61543300e8cb646",
+  "210 5d9cab780832d60b 04b311d7e97df439",
+  "245 4b5609dffaed21b7 def2a0739a50d3d6",
+  "280 d3af7f1af366ef19 75e7956f5a1fbcb9",
+  "315 3140578a4ba829ce 409b8fd06ac14354",
+  "350 37d3faf91ea9fb6c 11d156394fd3ec6c",
+  "385 b814f463a3127eb9 2fbacff976023a6f",
+  "420 a4f99e0b1251ff1a 4c6dbeda830d99e2",
+  "455 693a28f5db33bcf6 ac46043e9e68d060",
+  "490 f583217f690c29bd bb4d023822c0afc0",
+  "525 2efd8afcdcb1bdf6 a75e55d9b6f8851f",
+  "560 ccadd172a148344b ece5390e80bd4f73",
+  "595 84e0e0c0cc8cc135 6f0d598fc0978874"
+ ],
+ "stats": {
+  "frames": 633,
+  "tics": 600,
+  "same_tic": 49,
+  "skipped_tics": 16,
+  "visplanes": 30,
+  "drawsegs": 62,
+  "drawsegs_limit": 512,
+  "vissprites": 46,
+  "vissprites_limit": 256,
+  "openings_left": 60652,
+  "things": 222,
+  "zone_free": 7740936,
+  "zone_free_limit": 8388608
+ },
+ "frames": {
+  "00020": "c359743d72b1647f78eb6f0c03da25bb377296cc90c1862c08dcacde2521b3b3",
+  "00400": "a37efc4e28b31c75031a722bebe600cc9709e6972be726e67e8c985e647992ea",
+  "shot00180": "3bf826846536030f47db80e05866825203903e06ffa06b4ec5c0b934ae37b102",
+  "shot00190": "1419c196923bf16186aca4b2f2fad0a4619997771fc366670b1b503c33ea7c70"
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "definition": "hl doom1 -warp 1 1 -keys 20:45,30:45,40:45,50:45,60:45,70:45,80:45,90:45,100:61,106:61,112:61,118:61,124:61,130:61,136:61,142:61,148:61,154:61,160:61,170:191,190:215,200:215,220:194,240:255 end=frames tics=260 hash=35",
+ "end_tic": 260,
+ "hash": [
+  "35 4fdbd569a1bbd5ac 5c4431d971a4346a",
+  "70 e665549f679a5305 704806f1a974f367",
+  "105 847a4db9fe4b1730 f39d13167b71927a",
+  "140 77eac1d9d3669e84 2b1a44a9bba8a864",
+  "175 aa33c275e7ff4c47 27ab02798bf5d771",
+  "210 6c330e121c1fc9e6 297aa8ea590af2f3",
+  "245 e9462f6d291b8025 616274e9c7751ad8"
+ ],
+ "stats": {
+  "frames": 295,
+  "tics": 260,
+  "same_tic": 43,
+  "skipped_tics": 8,
+  "visplanes": 27,
+  "drawsegs": 46,
+  "drawsegs_limit": 512,
+  "vissprites": 10,
+  "vissprites_limit": 256,
+  "openings_left": 60371,
+  "things": 92,
+  "zone_free": 7632200,
+  "zone_free_limit": 8388608
+ },
+ "frames": {
+  "00025": "365672bf86c378ab960c9c2faa9fd16b8d7415643a126cca19ae1fd546a38767",
+  "00065": "b0dc0ad4ebe1e2310fca92cd93f711bc511074f6372da146c7dbdb10090eaa68",
+  "00095": "07894b95a1a5e28bb7ae1ed1b3d8d4752debedd9ef32803e2e98814e4cf2575b",
+  "00165": "2c9ef51862baa3dbcf0e84393429e6fe1af11ce8a8befb8ffc9a670a42a6c0c8",
+  "00185": "710e620dcec5c3eef12f46ce2ec32f5a06199adaf9fd39f498e639e1cba5aa6a",
+  "00215": "26b6c48bcfa95512fa4a7f014cd59ba69305942e3eba42c78a8c7fd175b4558a",
+  "00255": "1a31beefc88c5118c0d075211c405eb76bbad8709c8593d744f87e239545011d"
+ }
+}

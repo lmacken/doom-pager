@@ -1,0 +1,42 @@
+{
+ "definition": "hl doom1 -warp 1 2 -skill 4 -monkey 5 -frametime 6 end=frames tics=700 hash=35",
+ "end_tic": 700,
+ "hash": [
+  "35 61dab59620b490d3 2b86ffb271b38a8f",
+  "70 9b25bd0d22ddcb60 f9431ca39ed4286a",
+  "105 8b2878df5f99cbde a453bd18a9faec99",
+  "140 6b3416fe76abc080 1a8e2e5f640c878f",
+  "175 60f96dec7488e3f8 1168b05718e1331d",
+  "210 2a3b6cb20031135b be551f4ffb970f12",
+  "245 39da79250439929f e0679b24fcf5c8d6",
+  "280 d8e07d94ac9e096e b11f87c1ee2e2fdb",
+  "315 0cabdd1e611df2a9 52253e1917396533",
+  "350 6ec7da73920b621c e9f1fd034bd46df3",
+  "385 20b6e06a6a1c2a07 a92211556ca82272",
+  "420 c651abd94948ea65 e87894d3914fc197",
+  "455 9682222a17f7df92 39bf4ace7b17bad7",
+  "490 f095bcced209e12b fefb92a97040322e",
+  "525 f8e57f4e38cb4df3 4db8b31841d08ed1",
+  "560 6081c50833e0fd8a 97132e274c05adbe",
+  "595 3c22d9d20203947f e6a323ef975f1b90",
+  "630 8268049f5e0de6c9 c60a89b83cd2bddd",
+  "665 10e63ab6c223a855 40f3e475d303f8d5",
+  "700 b861287d45398e49 20c05819cca45a62"
+ ],
+ "stats": {
+  "frames": 1433,
+  "tics": 700,
+  "same_tic": 737,
+  "skipped_tics": 4,
+  "visplanes": 44,
+  "drawsegs": 59,
+  "drawsegs_limit": 512,
+  "vissprites": 60,
+  "vissprites_limit": 256,
+  "openings_left": 59889,
+  "things": 243,
+  "zone_free": 7464232,
+  "zone_free_limit": 8388608
+ },
+ "frames": {}
+}

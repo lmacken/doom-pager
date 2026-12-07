@@ -1,0 +1,11 @@
+{
+ "definition": "hl doom1 -script {root}/tools/sound-scenes/combat.txt  end=quit tics=0 hash=0",
+ "end_tic": 0,
+ "hash": [
+  "e4a686054e4fb5dfcca0f4f58371cb76f1b03d1b587709aa4df3538539433313"
+ ],
+ "stats": {
+  "seconds": 9.0
+ },
+ "frames": {}
+}

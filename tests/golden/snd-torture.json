@@ -1,0 +1,11 @@
+{
+ "definition": "hl doom1 -script {root}/tools/sound-scenes/torture.txt  end=quit tics=0 hash=0",
+ "end_tic": 0,
+ "hash": [
+  "e93e483ff8c7924e2480ce5ca797d775aaac92561c6437bf6b2a433893f2e440"
+ ],
+ "stats": {
+  "seconds": 16.0
+ },
+ "frames": {}
+}

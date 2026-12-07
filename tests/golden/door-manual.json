@@ -1,0 +1,27 @@
+{
+ "definition": "hl exitnear -warp 1 3 -trace -keys 40:173:120,90:162:3 -alwaysrun 0 -autouse 0 -autosave 0 -secrets 0 -crosshair 0 -vibrate 0 -leds 0 end=frames tics=200 hash=35",
+ "end_tic": 200,
+ "hash": [
+  "35 7fa1e5949423354f c1895c936ade1e98",
+  "70 81f876c704412fb0 5d9e9d5c6cff1171",
+  "105 21809ff68fcfa7f8 6fe472de35f087a0",
+  "140 d496181c7282328b c76308d9192399d3",
+  "175 5fdce6e24a2bd552 f3d1e9d9986136f1"
+ ],
+ "stats": {
+  "frames": 236,
+  "tics": 200,
+  "same_tic": 43,
+  "skipped_tics": 7,
+  "visplanes": 23,
+  "drawsegs": 51,
+  "drawsegs_limit": 512,
+  "vissprites": 22,
+  "vissprites_limit": 256,
+  "openings_left": 59499,
+  "things": 312,
+  "zone_free": 7476804,
+  "zone_free_limit": 8388608
+ },
+ "frames": {}
+}

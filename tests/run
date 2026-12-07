@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""
+tests/run - the regression tests for DOOM on the Pager, run under emulation.
+
+    tests/run                 build, run every quick case, compare, report
+    tests/run demo render     only these groups (or case names, or patterns)
+    tests/run --full          also the slow cases
+    tests/run --list          what there is
+    tests/run --bless [...]   accept what the chosen cases produce now as
+                              the reference (after looking at it)
+    tests/run --history       how the metrics moved over the last runs
+
+Exit status 0 when nothing failed. See tests/README.md.
+"""
+import argparse
+import json
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import cases as catalogue      # noqa: E402
+import harness as H            # noqa: E402
+
+# Files written for the Pager, as against the ones that came with the game:
+# a build log that holds a compiler warning for one of these is reported.
+OWN_SOURCES = [
+    "pager_blit.c", "pager_extras.c", "i_pagersound.c", "opl_pager.c",
+    "i_buzzer.c", "doomgeneric_linuxvt.c", "doomgeneric_headless.c",
+]
+
+
+def number(v):
+    if isinstance(v, float):
+        return f"{v:.3f}"
+    return f"{v:,}"
+
+
+def change(old, new):
+    if old in (None, 0) or isinstance(old, str):
+        return ""
+    return f"{(new - old) / old * 100:+.2f}%"
+
+
+def show_history(count):
+    if not H.HISTORY.exists():
+        print("no runs recorded yet")
+        return 0
+    rows = [json.loads(l) for l in H.HISTORY.read_text().splitlines()][-count:]
+    keys = ["perf-demo1.insn_frame", "perf-demo2.insn_frame", "perf-demo3.insn_frame",
+            "perf-cache.model_ms", "size.dev.file"]
+    print(f"{'when':16} {'engine':13} {'result':>9}  " + "  ".join(f"{k:>20}" for k in keys))
+    for r in rows:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["time"]))
+        result = f"{r['passed']}/{r['ran']}"
+        print(f"{when:16} {r['engine']:13} {result:>9}  "
+              + "  ".join(f"{number(r['metrics'][k]) if k in r['metrics'] else '-':>20}" for k in keys))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("patterns", nargs="*", help="groups, case names or patterns (default: all quick cases)")
+    ap.add_argument("--full", action="store_true", help="include the slow cases")
+    ap.add_argument("--asan", action="store_true",
+                    help="run the chosen cases a second time on a build for this machine, "
+                         "under the address sanitizer")
+    ap.add_argument("--list", action="store_true", help="list the cases and exit")
+    ap.add_argument("--bless", action="store_true", help="make the results the new references")
+    ap.add_argument("--no-build", action="store_true", help="use the binaries as they are")
+    ap.add_argument("--binary", action="append", default=[], metavar="BUILD=PATH",
+                    help="run this binary in place of a build (hl, lo, asan), e.g. --binary hl=/some/doom; "
+                         "it must be under the repository and built with HEADLESS=1")
+    ap.add_argument("--jobs", type=int, default=H.jobs_default(), help="cases to run at once")
+    ap.add_argument("--tolerance", type=float, default=2.0,
+                    help="fail when a frame costs this many percent more instructions than the baseline (default 2)")
+    ap.add_argument("--history", nargs="?", type=int, const=15, metavar="N",
+                    help="show the metrics of the last N runs and exit")
+    ap.add_argument("-v", "--verbose", action="store_true", help="show every metric, changed or not")
+    args = ap.parse_args()
+
+    if args.history:
+        return show_history(args.history)
+
+    chosen = H.select(catalogue.CASES, args.patterns, args.full)
+    if args.list:
+        group = None
+        for c in catalogue.CASES:
+            if c.group != group:
+                group = c.group
+                print(f"\n{group}: {catalogue.GROUPS.get(group, '')}")
+            print(f"  {c.name:24} {'(slow) ' if c.slow else ''}{c.doc}")
+        return 0
+    if not chosen:
+        print("no case matches", file=sys.stderr)
+        return 2
+    if args.asan:
+        chosen += [t for t in map(H.asan_twin, chosen) if t]
+
+    for spec in args.binary:
+        build, _, path = spec.partition("=")
+        path = Path(path).resolve()
+        if build not in H.BUILDS or build == "dev" or not path.is_file():
+            print(f"tests/run: --binary {spec}: no such build or no such file", file=sys.stderr)
+            return 2
+        if H.ROOT not in path.parents:
+            print(f"tests/run: --binary {spec}: the emulator only sees files under {H.ROOT}", file=sys.stderr)
+            return 2
+        H.OVERRIDE[build] = path
+
+    problems = H.preflight()
+    if problems:
+        for p in problems:
+            print(f"tests/run: {p}", file=sys.stderr)
+        return 2
+
+    # ---- build ----
+    started = time.time()
+    failures = 0
+    whole = not args.patterns
+    builds = sorted(({c.build for c in chosen if c.program == "doom"} | ({"dev"} if whole else set()))
+                    - set(H.OVERRIDE))
+    if not args.no_build:
+        print(f"building {', '.join(builds)} ...", flush=True)
+        failed = H.build(builds)
+        for name, log in failed.items():
+            print(f"FAIL  build-{name}: see {log.relative_to(H.ROOT)}")
+            print("      " + "\n      ".join(log.read_text(errors='replace').splitlines()[-12:]))
+        if failed:
+            return 1
+        for name in builds:
+            for w in H.warnings_in(H.WORK / f"build-{name}.log", OWN_SOURCES):
+                print(f"WARN  build-{name}: {w}")
+        for what, err in (("plugin", H.build_plugin() if any(c.perf for c in chosen) else None),
+                          ("sndlab", H.build_sndlab() if any(c.program == "sndlab" for c in chosen) else None)):
+            if err:
+                print(f"FAIL  build-{what}:\n{err}")
+                return 1
+    for c in chosen:
+        if c.program == "doom" and not H.binary(c.build).exists():
+            print(f"tests/run: {H.BUILDS[c.build][0]} is not built", file=sys.stderr)
+            return 2
+    H.make_wads(chosen, catalogue.WAD_RECIPES)
+    built = time.time() - started
+
+    # ---- run ----
+    print(f"running {len(chosen)} cases, {args.jobs} at a time ...", flush=True)
+    runs = {}
+    with ThreadPoolExecutor(args.jobs) as pool:
+        # longest first, so that the long ones do not end up queued behind each other
+        order = sorted(chosen, key=lambda c: (not c.perf == "cache", not c.slow))
+        futures = {pool.submit(H.run_case, c, catalogue.WAD_RECIPES): c for c in order}
+        for f in as_completed(futures):
+            runs[futures[f].name] = f.result()
+
+    # ---- judge ----
+    count = {"PASS": 0, "FAIL": 0, "NEW": 0, "BLESSED": 0, "SKIP": 0}
+    metrics = {}
+    failed = []
+    for c in chosen:
+        run = runs[c.name]
+        status, bad, notes = H.judge(run, runs, args.bless)
+        count[status] += 1
+        if status in ("FAIL", "NEW"):
+            failures += 1
+            failed.append(c.name)
+        print(f"{status:7} {c.name:24} {run.wall:5.1f}s  {c.doc}")
+        for b in bad:
+            print(f"        ! {b}")
+        for n in notes:
+            print(f"        - {n}")
+        if status == "FAIL":
+            print(f"        output in {run.dir.relative_to(H.ROOT)}/")
+        for k, v in run.metrics.items():
+            metrics[f"{c.name}.{k}"] = v
+        if c.program == "sndlab" and "seconds" in run.stats:
+            metrics[f"{c.name}.seconds"] = run.stats["seconds"]
+    if whole:
+        for k, v in H.elf_sizes(H.WORK / "bin" / H.BUILDS["dev"][0]).items():
+            metrics[f"size.dev.{k}"] = v
+
+    # ---- metrics ----
+    base = H.load_metrics()
+    gate = [k for k in metrics if k.endswith(".insn_frame") or k.endswith(".insn_tic")
+            or k.endswith(".insn_per_second")]
+    rows = []
+    for k in sorted(metrics):
+        old, new = base.get(k), metrics[k]
+        if k.endswith("_max_tic"):
+            continue
+        # (counts differ by a few instructions from one run to the next)
+        if args.verbose or old is None or abs(new - old) > 0.0001 * abs(old):
+            rows.append((k, old, new))
+        if k in gate and old and not args.bless and (new - old) / old * 100 > args.tolerance:
+            failures += 1
+            print(f"FAIL    {k}: {number(old)} -> {number(new)} ({change(old, new)}), "
+                  f"more than {args.tolerance:g}% over the baseline")
+    if rows:
+        print("\nmetrics" + ("" if args.verbose else " that differ from the baseline") + ":")
+        print(f"  {'':34} {'baseline':>15} {'now':>15}")
+        for k, old, new in rows:
+            print(f"  {k:34} {number(old) if old is not None else '-':>15} {number(new):>15}  {change(old, new)}")
+    if args.bless:
+        base.update(metrics)
+        H.save_metrics(base)
+
+    # ---- record ----
+    H.WORK.mkdir(parents=True, exist_ok=True)
+    record = {"time": int(started), "engine": H.revision(H.ROOT / "build/doomgeneric"),
+              "tools": H.revision(H.ROOT), "whole": whole, "full": args.full,
+              "ran": len(chosen) - count["SKIP"], "passed": count["PASS"] + count["BLESSED"],
+              "failed": failed, "metrics": metrics}
+    if whole and not H.OVERRIDE:
+        with open(H.HISTORY, "a") as f:
+            f.write(json.dumps(record) + "\n")
+    (H.WORK / "last.json").write_text(json.dumps(record, indent=1) + "\n")
+
+    total = time.time() - started
+    parts = [f"{count[s]} {s.lower()}" for s in ("PASS", "BLESSED", "FAIL", "NEW", "SKIP") if count[s]]
+    print(f"\n{', '.join(parts)} in {total:.0f} s (build {built:.0f} s)"
+          + (" - references updated" if args.bless else ""))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
