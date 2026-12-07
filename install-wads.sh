@@ -8,12 +8,17 @@
 # Place WAD files in the wads/ directory, then run:
 #   ./install-wads.sh install
 #   ./install-wads.sh deploy
+#
+# The payloads run the engine of the base "doom" payload, which has to be
+# on the Pager already (each has a link to ../doom/doomgeneric).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WADS_DIR="$SCRIPT_DIR/wads"
 PAYLOADS_DIR="$SCRIPT_DIR/payloads/user/games"
-PAGER="root@172.16.52.1"
+PAGER="${PAGER:-root@172.16.52.1}"
 PAGER_DEST="/root/payloads/user/games"
+
+. "$SCRIPT_DIR/tools/pager-lib.sh"
 
 # ============================================================================
 # Known WAD SHA256 checksums for identification
@@ -57,31 +62,50 @@ declare -A WAD_DATABASE=(
     ["ddc7fc24ee98b4ea1c1c24e73bd4a8a752c17bf3c19c3bfd8a18e0a5f1d0c3aa"]="sigil.wad|PWAD|doom|addon|1.21|SIGIL v1.21 by John Romero"
     ["5c58e6e024d6dd408a4b6e886340a2759283f218984b7527749a6b52788d77e8"]="sigil.wad|PWAD|doom|addon|1.23|SIGIL v1.23 by John Romero"
     
-    # SIGIL Compat (Shareware compatible)
+    # SIGIL Compat (replaces Episode 3: the one this engine can play)
     ["c64c059a79e2ec68ab9ca0d5ae5ef7ef0eaba0e5c6adbef8b2ce91f05ee09f33"]="sigil_compat.wad|PWAD|doom|addon|1.21|SIGIL Compat v1.21 (Shareware)"
+    ["a79416b5e1a64b2946c09dcc5704f5d1448728b1afa2d761ccc067cd9ecce2b5"]="sigil.wad|PWAD|doom|addon|1.23|SIGIL Compat v1.23 by John Romero"
     
-    # SIGIL II v1.0 - NOT COMPATIBLE with doomgeneric (Episode 6 music lumps crash)
-    # ["ab75c9352d1ae8fedb581014ec47eb09c28933a6a66e367424dff8ee2810e825"]="sigil2.wad|PWAD|doom|addon|1.0|SIGIL II v1.0 by John Romero"
+    # SIGIL II. The engine has no UMAPINFO support and cannot reach its
+    # Episode 6: install converts it (tools/make-sigil2-compat.py).
+    ["ab75c9352d1ae8fedb581014ec47eb09c28933a6a66e367424dff8ee2810e825"]="sigil2.wad|PWAD|doom|addon|1.0|SIGIL II v1.0 by John Romero"
+    ["9cadd239ea960ad40eeb655757941313cc8cb4f5f1c07a701ac986be4710a359"]="sigil2.wad|PWAD|doom|addon|1.1|SIGIL II v1.1 by John Romero"
 )
 
 # ============================================================================
 # WAD payload configurations
-# Format: payload_name|iwad_pattern|pwad_pattern|title|description
+# Format: payload_name|iwad_pattern|pwad_pattern|title|description|hint
+#   hint: a line for the payload's opening screen (may be empty)
+# How a PWAD is loaded is decided by pwad_plan, below.
 # ============================================================================
 declare -a WAD_CONFIGS=(
     # Base games (IWADs only)
     # Note: doom-shareware skipped - base "doom" payload already has doom1.wad
-    "doom-registered|doom.wad||Ultimate DOOM|The Ultimate DOOM (Episodes 1-4)"
-    "doom2|doom2.wad||DOOM II|DOOM II: Hell on Earth"
-    "doom-tnt|tnt.wad||TNT: Evilution|Final DOOM: TNT Evilution"
-    "doom-plutonia|plutonia.wad||Plutonia|Final DOOM: Plutonia Experiment"
+    "doom-registered|doom.wad||Ultimate DOOM|The Ultimate DOOM (Episodes 1-4)|"
+    "doom2|doom2.wad||DOOM II|DOOM II: Hell on Earth|"
+    "doom-tnt|tnt.wad||TNT: Evilution|Final DOOM: TNT Evilution|"
+    "doom-plutonia|plutonia.wad||Plutonia|Final DOOM: Plutonia Experiment|"
     
     # Add-ons (IWAD + PWAD)
-    "doom2-nerve|doom2.wad|nerve.wad|No Rest for the Living|No Rest for the Living (DOOM II expansion)"
-    "doom2-master|doom2.wad|masterlevels.wad|Master Levels|Master Levels for DOOM II"
-    "doom-sigil|doom.wad|sigil.wad|SIGIL|SIGIL by John Romero (select Episode 3)"
-    # Note: SIGIL II is not compatible with doomgeneric (crashes on Episode 6 music lumps)
+    "doom2-nerve|doom2.wad|nerve.wad|No Rest for the Living|No Rest for the Living (DOOM II expansion)|Maps 1-9 of DOOM II"
+    "doom2-master|doom2.wad|masterlevels.wad|Master Levels|Master Levels for DOOM II|Maps 1-21 of DOOM II"
+    "doom-sigil|doom.wad|sigil.wad|SIGIL|SIGIL by John Romero (select Episode 3)|New Game > SIGIL (3rd episode)"
+    "doom-sigil2|doom.wad|sigil2.wad|SIGIL II|SIGIL II by John Romero (select Episode 1)|New Game > SIGIL II (1st episode)"
 )
+
+# How a PWAD gets into its payload: prints "<option> <file name there>".
+#   -file    copied as it is
+#   -merge   SIGIL II. Its maps are in Episode 6 slots, which the engine
+#            cannot reach without UMAPINFO, and it adds a flat and patches
+#            that plain -file does not find. tools/make-sigil2-compat.py
+#            writes a copy that takes the place of Episode 1; the engine
+#            merges that into the IWAD.
+pwad_plan() {
+    case "$(basename "$1" | tr 'A-Z' 'a-z')" in
+        sigil2.wad) echo "-merge sigil2-compat.wad" ;;
+        *)          echo "-file $(basename "$1")" ;;
+    esac
+}
 
 # ============================================================================
 # Helper Functions
@@ -152,6 +176,39 @@ parse_wad_info() {
     esac
 }
 
+# Is there a lump of this name in the WAD?
+wad_has_lump() {
+    python3 - "$1" "$2" <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+n, off = struct.unpack_from("<II", d, 4)
+names = {d[off + 16 * i + 8:off + 16 * i + 16].split(b"\0")[0].decode("latin1").upper()
+         for i in range(n)}
+sys.exit(0 if sys.argv[2].upper() in names else 1)
+PY
+}
+
+# Why a PWAD cannot be installed as it is; prints nothing when it can.
+pwad_problem() {
+    local path="$1"
+    command -v python3 >/dev/null || return 0      # cannot look: let it through
+    case "$(basename "$path" | tr 'A-Z' 'a-z')" in
+        sigil.wad)
+            wad_has_lump "$path" E3M1 || echo "this is the regular SIGIL (Episode 5), which the engine cannot reach: use the SIGIL_COMPAT file of the same download, as sigil.wad"
+            ;;
+        sigil2.wad)
+            wad_has_lump "$path" E6M1 || echo "not SIGIL II as released (no E6M1)"
+            ;;
+    esac
+}
+
+# cp, unless the file is there already and the same. A link in the way goes
+# first: cp would write through it, into the file of another payload.
+copy_if_changed() {
+    [ -L "$2" ] && rm -f "$2"
+    cmp -s "$1" "$2" 2>/dev/null || cp "$1" "$2"
+}
+
 # Format file size
 format_size() {
     local size=$1
@@ -176,8 +233,11 @@ Commands:
   list      Show available WAD configurations and their status
   identify  Scan and identify all WADs in the wads/ directory
   install   Create payload directories for available WAD combinations
-  deploy    Deploy WAD payloads to the Pager (requires SSH)
+  deploy    Copy the installed payloads to the Pager (SSH): only files that
+            differ, each checked afterwards. Run it again to check an install.
   clean     Remove all generated WAD payload directories
+
+The Pager is \$PAGER (now: $PAGER).
 
 WAD Directory: $WADS_DIR
 
@@ -192,10 +252,17 @@ Supported PWADs:
   nerve.wad        - No Rest for the Living (requires doom2.wad)
   masterlevels.wad - Master Levels (requires doom2.wad)
   sigil.wad        - SIGIL (requires doom.wad) - uses SIGIL_COMPAT version
+  sigil2.wad       - SIGIL II (requires doom.wad) - converted on install
 
 Notes:
+  - The payloads run the engine of the base "doom" payload on the Pager.
   - SIGIL uses the "compat" version which replaces Episode 3
-  - SIGIL II is NOT compatible (requires UMAPINFO support)
+  - SIGIL II is converted to replace Episode 1 and merged into doom.wad
+    (tools/make-sigil2-compat.py says why Episode 1, and what stays DOOM's)
+  - No Rest for the Living and the Master Levels replace the first maps of
+    DOOM II and play as those. What happens between maps stays DOOM II's:
+    in No Rest for the Living the secret exit of map 4 does not reach the
+    secret level, and the game does not end after map 8.
 EOF
 }
 
@@ -246,6 +313,20 @@ cmd_identify() {
     fi
 }
 
+# The configurations, base games (doom-registered, doom2) first: the others
+# link to their IWADs.
+ordered_configs() {
+    local config name
+    for config in "${WAD_CONFIGS[@]}"; do
+        IFS='|' read -r name _ <<< "$config"
+        case "$name" in doom-registered|doom2) echo "$config" ;; esac
+    done
+    for config in "${WAD_CONFIGS[@]}"; do
+        IFS='|' read -r name _ <<< "$config"
+        case "$name" in doom-registered|doom2) ;; *) echo "$config" ;; esac
+    done
+}
+
 # List available configurations
 cmd_list() {
     echo "=== WAD Payload Configurations ==="
@@ -253,7 +334,7 @@ cmd_list() {
     
     local config
     for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name iwad pwad title desc <<< "$config"
+        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
         
         # Check IWAD
         local iwad_path
@@ -269,18 +350,20 @@ cmd_list() {
         # Check PWAD if needed
         local pwad_ok=true
         local pwad_info=""
+        local pwad_path=""
+        local problem=""
         if [ -n "$pwad" ]; then
-            local pwad_path
             pwad_path=$(find_wad "$pwad") || true
             if [ -n "$pwad_path" ]; then
                 pwad_info=$(identify_wad "$pwad_path") || true
+                problem=$(pwad_problem "$pwad_path")
             else
                 pwad_ok=false
             fi
         fi
         
         # Display status
-        if $iwad_ok && $pwad_ok; then
+        if $iwad_ok && $pwad_ok && [ -z "$problem" ]; then
             log_ok "$title ($name)"
             echo "    $desc"
             
@@ -289,7 +372,13 @@ cmd_list() {
             
             if [ -n "$pwad" ]; then
                 local pwad_version=$(parse_wad_info "$pwad_info" version)
-                echo "    PWAD: $pwad (v$pwad_version)"
+                local opt file
+                read -r opt file <<< "$(pwad_plan "$pwad_path")"
+                if [ "$opt" = "-merge" ]; then
+                    echo "    PWAD: $pwad (v$pwad_version), converted to $file and merged"
+                else
+                    echo "    PWAD: $pwad (v$pwad_version)"
+                fi
             fi
             
         else
@@ -299,6 +388,9 @@ cmd_list() {
             fi
             if [ -n "$pwad" ] && ! $pwad_ok; then
                 echo "    Missing PWAD: $pwad"
+            fi
+            if [ -n "$problem" ]; then
+                echo "    $pwad: $problem"
             fi
         fi
         echo ""
@@ -312,72 +404,90 @@ create_payload() {
     local pwad="$3"
     local title="$4"
     local desc="$5"
+    local hint="$6"
     
     local payload_dir="$PAYLOADS_DIR/$name"
     mkdir -p "$payload_dir"
     
     # Find WAD paths
     local iwad_path
-    iwad_path=$(find_wad "$iwad") || true
+    iwad_path=$(find_wad "$iwad") || return 1
     local iwad_basename=$(basename "$iwad_path")
     
     local pwad_path=""
-    local pwad_basename=""
+    local pwad_opt=""
+    local pwad_file=""
     if [ -n "$pwad" ]; then
-        pwad_path=$(find_wad "$pwad") || true
-        pwad_basename=$(basename "$pwad_path")
+        pwad_path=$(find_wad "$pwad") || return 1
+        read -r pwad_opt pwad_file <<< "$(pwad_plan "$pwad_path")"
     fi
     
-    # Symlink doomgeneric from base doom payload
-    if [ -f "$PAYLOADS_DIR/doom/doomgeneric" ]; then
-        ln -sf ../doom/doomgeneric "$payload_dir/doomgeneric"
-    else
-        log_error "Base doom payload not found. Run build.sh first."
-        return 1
-    fi
+    # WAD files of an earlier install that this one does not use
+    local old
+    for old in "$payload_dir"/*.wad "$payload_dir"/*.WAD; do
+        [ -e "$old" ] || [ -L "$old" ] || continue
+        case "$(basename "$old")" in
+            "$iwad_basename"|"$pwad_file") ;;
+            *) rm -f "$old"
+               log_info "$name: removed $(basename "$old") (not used any more)" ;;
+        esac
+    done
+    
+    # The engine is the base doom payload's, on the Pager
+    ln -sfn ../doom/doomgeneric "$payload_dir/doomgeneric"
     
     # Handle IWAD: symlink to base payloads to save space, or copy if this IS the base
     if [ "$iwad_basename" = "doom.wad" ] && [ "$name" != "doom-registered" ]; then
         # Symlink to doom-registered payload
-        ln -sf ../doom-registered/doom.wad "$payload_dir/doom.wad"
+        ln -sfn ../doom-registered/doom.wad "$payload_dir/doom.wad"
     elif [ "$iwad_basename" = "doom2.wad" ] && [ "$name" != "doom2" ]; then
         # Symlink to doom2 payload
-        ln -sf ../doom2/doom2.wad "$payload_dir/doom2.wad"
+        ln -sfn ../doom2/doom2.wad "$payload_dir/doom2.wad"
     else
         # This is a base payload or unique IWAD - copy the file
-        cp "$iwad_path" "$payload_dir/$iwad_basename"
+        copy_if_changed "$iwad_path" "$payload_dir/$iwad_basename"
     fi
     
-    # Copy PWAD files (these are unique per payload)
-    if [ -n "$pwad_path" ]; then
-        cp "$pwad_path" "$payload_dir/$pwad_basename"
+    # PWAD files (these are unique per payload)
+    if [ "$pwad_opt" = "-merge" ]; then
+        local tmp="$payload_dir/.$pwad_file.new"
+        if ! python3 "$SCRIPT_DIR/tools/make-sigil2-compat.py" "$pwad_path" "$tmp" >/dev/null; then
+            rm -f "$tmp"
+            log_error "$name: could not convert $(basename "$pwad_path")"
+            return 1
+        fi
+        copy_if_changed "$tmp" "$payload_dir/$pwad_file"
+        rm -f "$tmp"
+    elif [ -n "$pwad_path" ]; then
+        copy_if_changed "$pwad_path" "$payload_dir/$pwad_file"
     fi
     
     # Generate payload.sh
-    cat > "$payload_dir/payload.sh" << PAYLOAD
+    {
+        cat << PAYLOAD
 #!/bin/bash
 # Title: $title
 # Description: $desc
 # Author: @lmacken
-# Version: 1.3
+# Version: 2.0
 # Category: Games
+#
+# Generated by install-wads.sh. The engine is the base DOOM payload's
+# (../doom/doomgeneric); games saved here are kept here, in .savegame/.
 
 PAYLOAD_DIR="/root/payloads/user/games/$name"
 
-cd "\$PAYLOAD_DIR" || {
-    LOG red "ERROR: \$PAYLOAD_DIR not found"
-    exit 1
-}
-
-[ ! -f "./doomgeneric" ] && {
-    LOG red "ERROR: doomgeneric not found"
-    exit 1
-}
+cd "\$PAYLOAD_DIR" || { LOG red "ERROR: \$PAYLOAD_DIR not found"; exit 1; }
+[ -f ./doomgeneric ] || { LOG red "ERROR: doomgeneric not found (is the DOOM payload installed?)"; exit 1; }
 chmod +x ./doomgeneric
+for wad in "$iwad_basename"${pwad_file:+ \"$pwad_file\"}; do
+    [ -f "\$wad" ] || { LOG red "ERROR: \$wad not found"; exit 1; }
+done
 
-# Display controls
 LOG "$title
-
+${hint:+
+$hint
+}
 D-pad=Move  Red=Fire  Power=Weapon
 Green+Up=Use  Green+L/R=Strafe
 Green+Pwr=Save  Red+Pwr=Load
@@ -385,47 +495,18 @@ Red+Green=Menu
 
 Press any button to start..."
 WAIT_FOR_INPUT >/dev/null 2>&1
+LOG "Loading $title..."
 
-# Show loading spinner
-SPINNER_ID=\$(START_SPINNER "Loading $title...")
-
-# Stop services to free CPU/memory
-/etc/init.d/php8-fpm stop 2>/dev/null
-/etc/init.d/nginx stop 2>/dev/null
-/etc/init.d/bluetoothd stop 2>/dev/null
-/etc/init.d/pineapplepager stop 2>/dev/null
-/etc/init.d/pineapd stop 2>/dev/null
-
-STOP_SPINNER "\$SPINNER_ID" 2>/dev/null
-sleep 0.5
-
-# Build command line
-DOOM_ARGS="-iwad \"\$PAYLOAD_DIR/$iwad_basename\""
 PAYLOAD
+        pager_payload_takeover
+        cat << PAYLOAD
 
-    # Add PWAD argument if present
-    if [ -n "$pwad_basename" ]; then
-        cat >> "$payload_dir/payload.sh" << PAYLOAD
-DOOM_ARGS="\$DOOM_ARGS -file \"\$PAYLOAD_DIR/$pwad_basename\""
+./doomgeneric -iwad "\$PAYLOAD_DIR/$iwad_basename"${pwad_file:+ $pwad_opt \"\$PAYLOAD_DIR/$pwad_file\"} -nomusic >/tmp/doom.log 2>&1
+# restore, above, runs as the script ends
+exit 0
 PAYLOAD
-    fi
-
-    # Complete the payload script
-    cat >> "$payload_dir/payload.sh" << 'PAYLOAD'
-
-eval "$PAYLOAD_DIR/doomgeneric $DOOM_ARGS" >/tmp/doom.log 2>&1
-
-# Restore services
-/etc/init.d/php8-fpm start 2>/dev/null &
-/etc/init.d/nginx start 2>/dev/null &
-/etc/init.d/bluetoothd start 2>/dev/null &
-/etc/init.d/pineapplepager start 2>/dev/null &
-/etc/init.d/pineapd start 2>/dev/null &
-
-LOG "DOOM exited. Press any button..."
-WAIT_FOR_INPUT >/dev/null 2>&1
-PAYLOAD
-
+    } > "$payload_dir/payload.sh"
+    
     chmod +x "$payload_dir/payload.sh"
     
     # Create SHA256SUMS
@@ -439,30 +520,13 @@ cmd_install() {
     echo "=== Installing WAD Payloads ==="
     echo ""
     
-    # Check for base doom payload
-    if [ ! -f "$PAYLOADS_DIR/doom/doomgeneric" ]; then
-        log_error "Base doom payload not found!"
-        echo "Run build.sh first to create the base DOOM payload."
-        exit 1
-    fi
-    
     local installed=0
     local skipped=0
+    local failed=0
     local config
     
-    # Install base payloads first (doom-registered, doom2) so others can symlink to them
-    local ordered_configs=()
-    for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name _ _ _ _ <<< "$config"
-        if [ "$name" = "doom-registered" ] || [ "$name" = "doom2" ]; then
-            ordered_configs=("$config" "${ordered_configs[@]}")
-        else
-            ordered_configs+=("$config")
-        fi
-    done
-    
-    for config in "${ordered_configs[@]}"; do
-        IFS='|' read -r name iwad pwad title desc <<< "$config"
+    while read -r config; do
+        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
         
         # Skip base doom payloads (handled by build.sh)
         if [ "$name" = "doom" ] || [ "$name" = "doom-deathmatch" ]; then
@@ -483,22 +547,60 @@ cmd_install() {
             pwad_path=$(find_wad "$pwad") || true
             if [ -z "$pwad_path" ]; then
                 can_install=false
+            else
+                local problem
+                problem=$(pwad_problem "$pwad_path")
+                if [ -n "$problem" ]; then
+                    log_warn "$name: $pwad: $problem"
+                    can_install=false
+                elif [ "$(pwad_plan "$pwad_path" | cut -d' ' -f1)" = "-merge" ] && ! command -v python3 >/dev/null; then
+                    log_warn "$name: python3 is needed to convert $pwad"
+                    can_install=false
+                fi
             fi
         fi
         
         if $can_install; then
-            create_payload "$name" "$iwad" "$pwad" "$title" "$desc"
-            ((installed++)) || true
+            if create_payload "$name" "$iwad" "$pwad" "$title" "$desc" "$hint"; then
+                ((installed++)) || true
+            else
+                ((failed++)) || true
+            fi
         else
             ((skipped++)) || true
         fi
-    done
+    done < <(ordered_configs)
     
     echo ""
     echo "Installed: $installed payload(s)"
-    [ "$skipped" -gt 0 ] && echo "Skipped: $skipped (missing WADs)"
+    [ "$skipped" -gt 0 ] && echo "Skipped: $skipped (missing or unusable WADs: see '$0 list')"
+    [ "$failed" -gt 0 ] && { echo "Failed: $failed"; exit 1; }
     echo ""
     echo "To deploy to Pager: $0 deploy"
+}
+
+# deploy_file NAME LOCAL-PATH REMOTE-DIR LISTING: one file of a payload.
+# LISTING is what is in REMOTE-DIR already ("<sha256>  <name>" a line).
+# Says what it did; fails when the copy on the Pager is not the file.
+deploy_file() {
+    local file="$1" src="$2" dest="$3" listing="$4"
+    local sum mode=644
+    sum=$(get_sha256 "$src")
+    [ -x "$src" ] && mode=755
+    if echo "$listing" | grep -qxF "$sum  $file"; then
+        echo "    $file: unchanged"
+        return 0
+    fi
+    if ! pager_put "$PAGER" "$src" "$dest/$file" "$mode"; then
+        log_error "$file: copy failed"
+        return 1
+    fi
+    if [ "$($PAGER_SSH -n "$PAGER" "sha256sum '$dest/$file'" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
+        log_error "$file: the copy on the Pager is not the same as the file here"
+        return 1
+    fi
+    echo "    $file: copied ($(format_size "$(stat -c%s "$src")"))"
+    return 2
 }
 
 # Deploy to Pager
@@ -506,70 +608,100 @@ cmd_deploy() {
     echo "=== Deploying WAD Payloads to Pager ==="
     echo ""
     
-    # Test connection
-    if ! ssh -o ConnectTimeout=5 "$PAGER" "echo connected" >/dev/null 2>&1; then
+    if ! pager_reachable "$PAGER"; then
         log_error "Cannot connect to $PAGER"
         echo "Make sure the Pager is connected and accessible."
         exit 1
     fi
+    if pager_busy "$PAGER"; then
+        log_error "DOOM is running on the Pager, or one of its payloads is open"
+        echo "Quit it first: its files would be replaced under it."
+        exit 1
+    fi
+    if ! $PAGER_SSH -n "$PAGER" "[ -f $PAGER_DEST/doom/doomgeneric ]"; then
+        log_error "The DOOM payload is not on the Pager ($PAGER_DEST/doom/doomgeneric)"
+        echo "The WAD payloads run its engine: install it first."
+        exit 1
+    fi
     
     local deployed=0
+    local copied=0
+    local failed=0
     local config
     
-    # Deploy base payloads first (doom-registered and doom2) so others can symlink to them
-    local ordered_configs=()
-    for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name _ _ _ _ <<< "$config"
-        if [ "$name" = "doom-registered" ] || [ "$name" = "doom2" ]; then
-            ordered_configs=("$config" "${ordered_configs[@]}")
-        else
-            ordered_configs+=("$config")
-        fi
-    done
-    
-    for config in "${ordered_configs[@]}"; do
-        IFS='|' read -r name iwad pwad title desc <<< "$config"
+    while read -r config; do
+        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
         local payload_dir="$PAYLOADS_DIR/$name"
+        local dest="$PAGER_DEST/$name"
         
         # Skip if not installed locally
-        [ ! -d "$payload_dir" ] && continue
+        [ -f "$payload_dir/payload.sh" ] || continue
         
         log_info "Deploying $name..."
         
-        # Create remote directory
-        ssh "$PAGER" "mkdir -p $PAGER_DEST/$name"
+        # What is there already: a checksum for each file, "link <name> <target>" for each link
+        local listing
+        if ! listing=$($PAGER_SSH -n "$PAGER" "mkdir -p '$dest' && cd '$dest' && for f in * .[!.]*; do if [ -L \"\$f\" ]; then echo \"link \$f \$(readlink \"\$f\")\"; elif [ -f \"\$f\" ]; then sha256sum \"\$f\"; fi; done"); then
+            log_error "$name: cannot read $dest on the Pager"
+            ((failed++)) || true
+            continue
+        fi
         
-        # Handle IWAD deployment: copy or symlink based on payload type
-        local iwad_basename=$(basename "$iwad")
-        if [ "$iwad_basename" = "doom.wad" ] && [ "$name" != "doom-registered" ]; then
-            # Symlink to doom-registered
-            ssh "$PAGER" "cd $PAGER_DEST/$name && rm -f doom.wad && ln -s ../doom-registered/doom.wad ."
-        elif [ "$iwad_basename" = "doom2.wad" ] && [ "$name" != "doom2" ]; then
-            # Symlink to doom2
-            ssh "$PAGER" "cd $PAGER_DEST/$name && rm -f doom2.wad && ln -s ../doom2/doom2.wad ."
+        # Everything of the payload: files are copied when they differ, links made again
+        local bad=0
+        local path file
+        for path in "$payload_dir"/*.wad "$payload_dir"/*.WAD "$payload_dir/doomgeneric" \
+                    "$payload_dir/SHA256SUMS" "$payload_dir/payload.sh"; do
+            [ -e "$path" ] || [ -L "$path" ] || continue
+            file=$(basename "$path")
+            if [ -L "$path" ]; then
+                local target
+                target=$(readlink "$path")
+                if echo "$listing" | grep -qxF "link $file $target"; then
+                    echo "    $file: unchanged (link to $target)"
+                elif $PAGER_SSH -n "$PAGER" "cd '$dest' && rm -f '$file' && ln -s '$target' '$file'"; then
+                    echo "    $file: linked to $target"
+                else
+                    log_error "$file: could not make the link"
+                    bad=1
+                fi
+                # a link has to lead somewhere
+                if ! $PAGER_SSH -n "$PAGER" "[ -f '$dest/$file' ]"; then
+                    log_error "$file: $target is not on the Pager"
+                    bad=1
+                fi
+            else
+                deploy_file "$file" "$path" "$dest" "$listing"
+                case $? in
+                    0) ;;
+                    2) ((copied++)) || true ;;
+                    *) bad=1 ;;
+                esac
+            fi
+        done
+        
+        # WAD files there that the payload does not use (an earlier install's)
+        local stale
+        stale=$(echo "$listing" | sed -n 's/^[0-9a-f]\{64\}  \(.*\.[wW][aA][dD]\)$/\1/p' | while read -r file; do
+            [ -e "$payload_dir/$file" ] || echo "$file"
+        done)
+        [ -n "$stale" ] && log_warn "$name: not used and left on the Pager: $(echo $stale)"
+        
+        if [ "$bad" = 0 ]; then
+            log_ok "Deployed $name"
+            ((deployed++)) || true
         else
-            # Copy the IWAD (this is a base payload or unique IWAD like tnt.wad)
-            scp -q "$payload_dir/$iwad_basename" "$PAGER:$PAGER_DEST/$name/" 2>/dev/null || true
+            log_error "$name is not complete on the Pager"
+            ((failed++)) || true
         fi
-        
-        # Copy PWAD files (always unique per payload)
-        if [ -n "$pwad" ]; then
-            local pwad_basename=$(basename "$pwad")
-            scp -q "$payload_dir/$pwad_basename" "$PAGER:$PAGER_DEST/$name/" 2>/dev/null || true
-        fi
-        
-        # Copy payload script and checksums
-        scp -q "$payload_dir/payload.sh" "$payload_dir/SHA256SUMS" "$PAGER:$PAGER_DEST/$name/"
-        
-        # Create symlink to shared doomgeneric binary
-        ssh "$PAGER" "cd $PAGER_DEST/$name && rm -f doomgeneric && ln -s ../doom/doomgeneric . && chmod +x payload.sh"
-        
-        log_ok "Deployed $name"
-        ((deployed++)) || true
-    done
+    done < <(ordered_configs)
     
     echo ""
-    echo "Deployed $deployed payload(s) to $PAGER"
+    echo "Deployed $deployed payload(s) to $PAGER ($copied file(s) copied)"
+    if [ "$failed" -gt 0 ]; then
+        log_error "$failed payload(s) failed"
+        exit 1
+    fi
     echo ""
     echo "New games should appear in: Payloads > User > Games"
 }
@@ -583,7 +715,7 @@ cmd_clean() {
     local config
     
     for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name iwad pwad title desc <<< "$config"
+        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
         local payload_dir="$PAYLOADS_DIR/$name"
         
         # Don't clean base doom payloads

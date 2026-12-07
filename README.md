@@ -51,7 +51,7 @@ Then find DOOM in: **Payloads → Games → DOOM**
 | [No Rest for the Living](https://doomwiki.org/wiki/No_Rest_for_the_Living) | `nerve.wad` | `doom2.wad` | ✅ Works |
 | [Master Levels](https://doomwiki.org/wiki/Master_Levels_for_Doom_II) | `masterlevels.wad` | `doom2.wad` | ✅ Works |
 | [SIGIL](https://doomwiki.org/wiki/SIGIL) | `sigil.wad` | `doom.wad` | ✅ Works (Episode 3) |
-| [SIGIL II](https://doomwiki.org/wiki/SIGIL_II) | `sigil2.wad` | `doom.wad` | ❌ Incompatible |
+| [SIGIL II](https://doomwiki.org/wiki/SIGIL_II) | `sigil2.wad` | `doom.wad` | ✅ Works (Episode 1, converted on install) |
 
 | | |
 |:---:|:---:|
@@ -72,7 +72,8 @@ Then find DOOM in: **Payloads → Games → DOOM**
 ### WAD Compatibility Notes
 
 - **SIGIL** uses the "compat" version which replaces Episode 3 (select Episode 3 in menu)
-- **SIGIL II** is NOT compatible (requires [UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) support)
+- **SIGIL II** keeps its maps in Episode 6 slots, which an engine can only reach with [UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) support. This engine has none, so `install-wads.sh` converts the WAD (`tools/make-sigil2-compat.py`): SIGIL II takes the place of Episode 1, with its own menu entry, level names, intermission picture, sky and demos, and is loaded with `-merge`. Select SIGIL II, the first episode. Episode 1 because only there the secret exit of map 3 leads back to map 4. The level names on the automap, the par times and the closing text stay those of DOOM's Episode 1.
+- **No Rest for the Living** and the **Master Levels** replace the first maps of DOOM II. Their maps play, and No Rest for the Living brings its own title picture, intermission picture and level names. The engine has no rules of its own for either, so what happens between maps is DOOM II's. In No Rest for the Living that shows in three places: the secret exit of map 4 does not reach the secret level (it starts map 4 again, or leads to map 1 when the game was started or loaded on map 4), DOOM II's story text appears after map 6, and after map 8 the game goes on to map 9 (the secret level) and DOOM II's map 10 instead of ending.
 
 ## Controls
 
@@ -166,9 +167,11 @@ The vanilla DOOM engine has [static limits](https://doomwiki.org/wiki/Static_lim
 
 | Limit | Original | Modified |
 |-------|----------|----------|
-| [MAXVISPLANES](https://doomwiki.org/wiki/Visplane) | 128 | 512 |
-| [MAXVISSPRITES](https://doomwiki.org/wiki/Sprite) | 128 | 256 |
-| [MAXDRAWSEGS](https://doomwiki.org/wiki/Drawseg) | 256 | 512 |
+| [MAXVISPLANES](https://doomwiki.org/wiki/Visplane) | 128 | 1024 |
+| [MAXVISSPRITES](https://doomwiki.org/wiki/Sprite) | 128 | 512 |
+| [MAXDRAWSEGS](https://doomwiki.org/wiki/Drawseg) | 256 | 4096 |
+
+Measured with the camera at every thing of every map, looking eight ways (`-sweep` in the test build): SIGIL needs up to 591 visplanes and 1777 drawsegs, SIGIL II 503 and 1235, No Rest for the Living 388 and 1044; the id games stay under 210 and 310. The vanilla limit on the size of a saved game (180 KB) is lifted as well: SIGIL and SIGIL II have maps that need up to 218 KB.
 
 ### Engine Modifications
 
@@ -245,12 +248,12 @@ All services are automatically restored when DOOM exits.
         ├── doom-deathmatch/   # Multiplayer
         ├── doom2/             # DOOM II
         ├── doom-sigil/        # SIGIL
+        ├── doom-sigil2/       # SIGIL II (as Episode 1)
         └── ...
 ```
 
 ## Future Ideas
 
-- **[UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) support** for SIGIL II compatibility
 - **Kernel module** (`doom_fb.ko`) for bypassing fbtft overhead and direct USB bulk transfers
 - **DMA transfers** for framebuffer writes (CH347 USB-to-SPI bridge currently lacks DMA)
 - **Dirty rectangle tracking** to only update changed screen regions

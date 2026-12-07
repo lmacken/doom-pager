@@ -1,0 +1,71 @@
+# pager-lib.sh - what the tools that talk to the Pager have in common.
+# Not run by itself: source it.  . "$R/tools/pager-lib.sh"
+
+# Never asks for a password, gives up on a Pager that is not there, and
+# notices within a quarter of a minute when the USB link drops under it.
+PAGER_SSH="ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
+PAGER_SCP="scp -q -o BatchMode=yes -o ConnectTimeout=8"
+
+# What a process list on the Pager shows while DOOM, one of its test builds
+# or the sound player is running: the binaries by name, wherever they were
+# started from (the WAD payloads start doomgeneric by its full path), and
+# any payload of this repository that is still on its opening screen. The
+# brackets keep the pattern from finding itself in the list. tools/bench-lab.sh
+# carries a copy for the part of it that runs on the Pager.
+PAGER_BUSY_PATTERN='[d]oomgeneric|[d]oom-native|[d]oom-320|[d]oom-snd|[s]ndlab|[g]ames/doom[^ ]*/payload'
+
+# pager_reachable HOST
+pager_reachable() {
+    $PAGER_SSH -n "$1" true 2>/dev/null
+}
+
+# pager_busy HOST: is any of the above running there? ("ps w": without the
+# w, busybox cuts each line at the width of a terminal it does not have,
+# and a long path loses its end.) An answer that is not a count, such as
+# none at all, counts as busy.
+pager_busy() {
+    local n
+    n=$($PAGER_SSH -n "$1" "ps w | grep -E -c '$PAGER_BUSY_PATTERN'" 2>/dev/null) || true
+    [ "$n" != 0 ]
+}
+
+# pager_put HOST FILE REMOTE-PATH [MODE]: copy under another name, then
+# rename. A file that is being run or read on the Pager (a binary, a payload
+# script on its opening screen) is replaced in one step and never seen half
+# written; whoever has the old one open keeps reading the old one.
+pager_put() {
+    $PAGER_SCP "$2" "$1:$3.new" || return 1
+    $PAGER_SSH -n "$1" "chmod ${4:-644} '$3.new' && mv '$3.new' '$3'"
+}
+
+# pager_payload_takeover: prints the lines of a game payload (bash, run on
+# the Pager) that hand the screen and the buzzer to the game: the Pager's
+# own services are stopped, and however the payload ends after that they
+# are started again, the vibration motor is off and the D-pad lights are as
+# they were found. For the generators (make-lab-payloads.sh,
+# make-sound-lab.sh) to put ahead of the line that starts the game.
+pager_payload_takeover() {
+    cat <<'TAKEOVER'
+# the D-pad lights as they are now, to put back afterwards
+LEDS=$(for f in /sys/class/leds/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
+
+# However this script ends from here on, the Pager gets its services back,
+# the motor is off and the lights are as they were. (bash acts on a signal
+# only once the game has ended: to stop a game that hangs, kill the game.)
+restore() {
+    trap - EXIT
+    { echo 0 > /sys/class/gpio/vibrator/value; } 2>/dev/null
+    for kv in $LEDS; do { echo "${kv##*=}" > "${kv%=*}"; } 2>/dev/null; done
+    /etc/init.d/bluetoothd start 2>/dev/null &
+    /etc/init.d/pineapplepager start 2>/dev/null &
+    /etc/init.d/pineapd start 2>/dev/null &
+}
+trap restore EXIT
+trap 'exit 1' HUP INT TERM
+
+/etc/init.d/bluetoothd stop 2>/dev/null
+/etc/init.d/pineapplepager stop 2>/dev/null
+/etc/init.d/pineapd stop 2>/dev/null
+sleep 0.5
+TAKEOVER
+}
