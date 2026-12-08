@@ -2,7 +2,7 @@
 # Title: DOOM Deathmatch
 # Description: Multiplayer deathmatch with item respawns!
 # Author: @lmacken
-# Version: 6.0
+# Version: 7.0
 # Category: Games
 
 PAYLOAD_DIR="/root/payloads/user/games/doom-deathmatch"
@@ -87,6 +87,9 @@ MAP_NUM=$(echo "$MAP" | sed -n 's/^E[0-9]M\([0-9]\)$/\1/p')
 # -nomonsters: No monsters
 ARGS="-iwad $WAD_FILE -name $PLAYER_NAME -warp $EPISODE $MAP_NUM"
 ARGS="$ARGS -altdeath -skill 3 -nomonsters"
+# Sound effects without the music, and the settings of the "Pager extras"
+# page that the DOOM payload keeps
+ARGS="$ARGS -nomusic -features /root/payloads/user/games/doom/extras.cfg"
 [ "$TIMELIMIT" -gt 0 ] 2>/dev/null && ARGS="$ARGS -timer $TIMELIMIT"
 
 case "$CONNECTION_MODE" in
@@ -98,6 +101,9 @@ esac
 
 # Run DOOM
 "$PAYLOAD_DIR/doomgeneric" $ARGS >/tmp/doom.log 2>&1
+
+# The vibration motor is off, however the game ended
+{ echo 0 > /sys/class/gpio/vibrator/value; } 2>/dev/null
 
 # Restore services
 /etc/init.d/php8-fpm start 2>/dev/null &

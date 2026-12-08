@@ -2,7 +2,7 @@
 # Title: DOOM
 # Description: The classic 1993 FPS, optimized for Pager
 # Author: @lmacken
-# Version: 6.0
+# Version: 7.0
 # Category: Games
 
 PAYLOAD_DIR="/root/payloads/user/games/doom"
@@ -51,8 +51,13 @@ SPINNER_ID=$(START_SPINNER "Loading DOOM...")
 STOP_SPINNER "$SPINNER_ID" 2>/dev/null
 sleep 0.5
 
-# Run DOOM
-./doomgeneric -iwad "$WAD_FILE" >/tmp/doom.log 2>&1
+# Run DOOM. Sound effects play through the buzzer; -nomusic leaves the
+# music off. What is changed on the "Pager extras" page of the Options menu
+# is kept in extras.cfg, for this payload and the WAD payloads alike.
+./doomgeneric -iwad "$WAD_FILE" -nomusic -features "$PAYLOAD_DIR/extras.cfg" >/tmp/doom.log 2>&1
+
+# The vibration motor is off, however the game ended
+{ echo 0 > /sys/class/gpio/vibrator/value; } 2>/dev/null
 
 # Restore services
 /etc/init.d/php8-fpm start 2>/dev/null &

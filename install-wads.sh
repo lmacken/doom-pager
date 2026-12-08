@@ -663,7 +663,9 @@ PAYLOAD
         pager_payload_takeover
         cat << PAYLOAD
 
-./doomgeneric -iwad "\$PAYLOAD_DIR/$iwad_basename"$load -nomusic >/tmp/doom.log 2>&1
+# (extras.cfg: what is changed on the "Pager extras" page of the Options
+# menu, kept in one place for every DOOM payload)
+./doomgeneric -iwad "\$PAYLOAD_DIR/$iwad_basename"$load -nomusic -features /root/payloads/user/games/doom/extras.cfg >/tmp/doom.log 2>&1
 # restore, above, runs as the script ends
 exit 0
 PAYLOAD
