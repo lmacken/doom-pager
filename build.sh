@@ -1,389 +1,411 @@
 #!/bin/bash
 #
-# DOOM for WiFi Pineapple Pager
-# Copyright (C) 2026
+# build.sh - DOOM for the WiFi Pineapple Pager: build it, test it and put
+# it on the Pager.
 #
-# Fetch, patch, build, and package - all in one
+#   ./build.sh            build, then deploy if a Pager is connected
+#   ./build.sh build      build the engine and put it into the payloads
+#   ./build.sh test       run the regression suite on the engine's source;
+#                         what follows goes to tests/run (./build.sh test --full)
+#   ./build.sh deploy     copy the payloads to the Pager, without building
+#   ./build.sh all        build, test, and deploy if every test passed
+#   ./build.sh status     the source, the build and what is on the Pager
+#   ./build.sh rollback   on the Pager, put back the engine that the last
+#                         deploy replaced
+#   ./build.sh update     fetch the engine's branch and move up to it
+#   ./build.sh clean      remove what the build made (the SDK and the
+#                         engine's source stay)
+#
+# The engine is the doomgeneric-pager fork, in build/doomgeneric. It is
+# cloned when it is not there, and built as it is when it is: this script
+# never resets it, so work in progress there is what gets built. Only
+# "update" moves it, and only forwards.
+#
+# A VAR=value after the command goes to make: ./build.sh build HIRES=0
+#
+# deploy copies the base payloads (doom, doom-deathmatch), and then the WAD
+# payloads that install-wads.sh makes of what is in wads/. It copies only
+# what differs, checks each copy, and refuses while DOOM runs on the Pager.
+#
+# Environment:
+#   PAGER        where the Pager is (root@172.16.52.1)
+#   DOOM_BRANCH  the branch of the fork to clone (pager)
 #
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUILD_DIR="$SCRIPT_DIR/build"
-RELEASE_DIR="$SCRIPT_DIR/payloads/user/games/doom"
-RELEASE_DIR_DM="$SCRIPT_DIR/payloads/user/games/doom-deathmatch"
-PAGER="${PAGER_HOST:-root@172.16.52.1}"
+R="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD="$R/build"
+ENGINE="$BUILD/doomgeneric"         # the fork's clone
+SRC="$ENGINE/doomgeneric"           # its sources and Makefile.mipsel
+OUT="$BUILD/pager"                  # objects, the binary, the log
+BINARY="$OUT/doomgeneric"
+GAMES="$R/payloads/user/games"
+PAGER="${PAGER:-${PAGER_HOST:-root@172.16.52.1}}"
 DEST="/root/payloads/user/games"
 
+SDK="$BUILD/openwrt-sdk"
 SDK_URL="https://downloads.openwrt.org/releases/24.10.0/targets/ramips/mt76x8/openwrt-sdk-24.10.0-ramips-mt76x8_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
-DOOMGENERIC_REPO="https://github.com/lmacken/doomgeneric-pager.git"
-DOOMGENERIC_BRANCH="pager"
-WAD_URL="https://distro.ibiblio.org/slitaz/sources/packages/d/doom1.wad"
+TC="$SDK/staging_dir/toolchain-mipsel_24kc_gcc-13.3.0_musl/bin"
+REPO="https://github.com/lmacken/doomgeneric-pager.git"
+BRANCH="${DOOM_BRANCH:-pager}"
 
-# Parse args
-SKIP_DEPLOY=0
-SKIP_RELEASE=0
-DEPLOY_ONLY=0
-USE_DEV_BRANCH=0
-USE_LOCAL_SOURCE=0
-SYNC_PAYLOADS=0
+. "$R/tools/pager-lib.sh"
+
+say() { echo "==> $*"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+usage() { awk 'NR > 2 { if (!/^#/) exit; print substr($0, 3) }' "$0"; }
+
+# "<bytes> bytes, sha256 <start>" of a file
+describe() {
+    if [ -f "$1" ]; then
+        echo "$(stat -c%s "$1") bytes, sha256 $(sha256sum "$1" | cut -c1-16)"
+    else
+        echo "not there"
+    fi
+}
+
+# ----------------------------------------------------------------------------
+# What a build needs
+# ----------------------------------------------------------------------------
+
+get_sdk() {
+    if [ -x "$TC/mipsel-openwrt-linux-musl-gcc" ]; then
+        return 0
+    fi
+    say "Downloading the OpenWrt SDK (24.10, GCC 13.3), about 400 MB"
+    local tool
+    for tool in curl zstd tar; do
+        command -v "$tool" >/dev/null || die "$tool is needed to fetch the SDK"
+    done
+    mkdir -p "$BUILD"
+    rm -rf "$SDK"
+    curl -L --fail "$SDK_URL" -o "$BUILD/sdk.tar.zst"
+    zstd -d "$BUILD/sdk.tar.zst" -o "$BUILD/sdk.tar"
+    tar -xf "$BUILD/sdk.tar" -C "$BUILD"
+    rm "$BUILD/sdk.tar.zst" "$BUILD/sdk.tar"
+    mv "$BUILD"/openwrt-sdk-* "$SDK"
+}
+
+get_source() {
+    if [ -d "$ENGINE/.git" ]; then
+        return 0
+    fi
+    if [ -e "$ENGINE" ]; then
+        die "$ENGINE is there but is not a clone of the engine: move it away"
+    fi
+    command -v git >/dev/null || die "git is needed to fetch the engine"
+    say "Cloning the engine (branch $BRANCH)"
+    mkdir -p "$BUILD"
+    git clone -b "$BRANCH" --depth 1 "$REPO" "$ENGINE"
+}
+
+# "<branch> <commit>", and "+changes" when tracked files differ from it
+engine_id() {
+    local id
+    id="$(git -C "$ENGINE" symbolic-ref -q --short HEAD || echo detached)"
+    id+=" $(git -C "$ENGINE" rev-parse --short HEAD)"
+    if [ -n "$(git -C "$ENGINE" status --porcelain --untracked-files=no)" ]; then
+        id+=" +changes"
+    fi
+    echo "$id"
+}
+
+# make for the engine, with the SDK's compiler: here where this host has
+# make and can run that compiler (an x86-64 program), in the pager-xgcc
+# podman image otherwise.
+make_engine() {
+    if command -v make >/dev/null && "$TC/mipsel-openwrt-linux-musl-gcc" --version >/dev/null 2>&1; then
+        (
+            # The SDK's compiler wrappers preload runas.so, an x86-64
+            # library that a host running them through qemu cannot load.
+            # It only sets the program name in error messages.
+            unset LD_PRELOAD
+            export STAGING_DIR="$SDK/staging_dir"
+            export PATH="$TC:$PATH"
+            make -C "$SRC" -f Makefile.mipsel CC=mipsel-openwrt-linux-musl-gcc -j"$(nproc)" "$@"
+        )
+    elif command -v podman >/dev/null; then
+        "$R/tools/pager-make" "$@"
+    else
+        die "nothing to build with: this host has neither a make that can run the SDK's compiler nor podman (README: Build from Source)"
+    fi
+}
+
+# ----------------------------------------------------------------------------
+# build
+# ----------------------------------------------------------------------------
+
+# The binary into the base payload, and the checksums of both base payloads.
+# (payload.sh of each is kept by hand, there: nothing generates it.)
+package() {
+    local dir="$GAMES/doom" dm="$GAMES/doom-deathmatch" f
+    [ -f "$dir/doom1.wad" ] || die "$dir/doom1.wad is missing"
+    [ -f "$dir/payload.sh" ] || die "$dir/payload.sh is missing"
+    if ! cmp -s "$BINARY" "$dir/doomgeneric"; then
+        cp "$BINARY" "$dir/doomgeneric.new"
+        mv "$dir/doomgeneric.new" "$dir/doomgeneric"
+    fi
+    chmod 755 "$dir/doomgeneric" "$dir/payload.sh"
+    (cd "$dir" && sha256sum doomgeneric doom1.wad payload.sh > SHA256SUMS)
+
+    # The deathmatch payload runs the same engine on the same WAD
+    if [ -f "$dm/payload.sh" ]; then
+        for f in doomgeneric doom1.wad; do
+            if [ "$(readlink "$dm/$f" 2>/dev/null)" != "../doom/$f" ]; then
+                rm -f "$dm/$f"
+                ln -s "../doom/$f" "$dm/$f"
+            fi
+        done
+        chmod 755 "$dm/payload.sh"
+        (cd "$dm" && sha256sum payload.sh > SHA256SUMS)
+    fi
+    say "Packaged: payloads/user/games/doom/doomgeneric ($(describe "$dir/doomgeneric"))"
+}
+
+cmd_build() {
+    get_sdk
+    get_source
+    local id
+    id=$(engine_id)
+    say "Building the engine: $id${MAKE_ARGS[*]:+  (${MAKE_ARGS[*]})}"
+    echo "    about two minutes from scratch; the log is build/pager/build.log"
+    mkdir -p "$OUT"
+    # An engine from before its Makefile kept track of headers and settings
+    # is built from scratch each time.
+    if ! grep -q -e '-MMD' "$SRC/Makefile.mipsel"; then
+        rm -rf "$OUT/obj"
+    fi
+    if ! make_engine OBJDIR="$OUT/obj" OUTPUT="$BINARY" "${MAKE_ARGS[@]}" > "$OUT/build.log" 2>&1; then
+        tail -n 30 "$OUT/build.log" >&2
+        die "the build failed: all of it is in $OUT/build.log"
+    fi
+    [ -s "$BINARY" ] || die "the build left no binary: see $OUT/build.log"
+    echo "$id${MAKE_ARGS[*]:+ ${MAKE_ARGS[*]}}" > "$OUT/engine"
+    say "Built: $(describe "$BINARY")"
+    package
+}
+
+# ----------------------------------------------------------------------------
+# test
+# ----------------------------------------------------------------------------
+
+cmd_test() {
+    get_sdk
+    get_source
+    say "Testing the engine: $(engine_id)"
+    "$R/tests/run" "$@"
+}
+
+# ----------------------------------------------------------------------------
+# deploy, rollback
+# ----------------------------------------------------------------------------
+
+pager_ready() {
+    pager_reachable "$PAGER" || die "no Pager at $PAGER (connect it, or set PAGER)"
+    if pager_busy "$PAGER"; then
+        die "DOOM is running on the Pager, or one of its payloads is open. Quit it first: its files would be replaced under it."
+    fi
+}
+
+# put FILE REMOTE-DIR LISTING MODE
+put() {
+    local rc=0
+    pager_sync_file "$PAGER" "$1" "$2" "$3" "$4" || rc=$?
+    if [ "$rc" = 1 ]; then
+        die "$(basename "$2") is not complete on the Pager"
+    fi
+}
+
+cmd_deploy() {
+    local dir="$GAMES/doom" dm="$GAMES/doom-deathmatch"
+    [ -f "$dir/doomgeneric" ] || die "nothing to deploy: ./build.sh build first"
+    if ! (cd "$dir" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
+        die "payloads/user/games/doom is not what its SHA256SUMS says: ./build.sh build first"
+    fi
+    pager_ready
+
+    say "Deploying to $PAGER"
+    $PAGER_SSH -n "$PAGER" "mkdir -p $DEST/doom" || die "cannot make $DEST/doom on the Pager"
+    local listing new old f
+    listing=$(pager_listing "$PAGER" "$DEST/doom") || die "cannot read $DEST/doom on the Pager"
+
+    echo "  doom"
+    new=$(sha256sum "$dir/doomgeneric" | cut -d' ' -f1)
+    old=$(echo "$listing" | sed -n 's/^\([0-9a-f]\{64\}\)  doomgeneric$/\1/p')
+    if [ -n "$old" ] && [ "$old" != "$new" ]; then
+        $PAGER_SSH -n "$PAGER" "cp -p $DEST/doom/doomgeneric $DEST/doom/doomgeneric.prev" \
+            || die "could not keep the engine that is on the Pager"
+        echo "    the engine that was there is kept as doomgeneric.prev (./build.sh rollback)"
+    fi
+    put "$dir/doomgeneric" "$DEST/doom" "$listing" 755
+    put "$dir/doom1.wad" "$DEST/doom" "$listing" 644
+    put "$dir/payload.sh" "$DEST/doom" "$listing" 755
+    put "$dir/SHA256SUMS" "$DEST/doom" "$listing" 644
+    $PAGER_SSH -n "$PAGER" "cd $DEST/doom && sha256sum -c SHA256SUMS >/dev/null" \
+        || die "the files in $DEST/doom are not what SHA256SUMS says"
+
+    if [ -f "$dm/payload.sh" ]; then
+        echo "  doom-deathmatch"
+        $PAGER_SSH -n "$PAGER" "mkdir -p $DEST/doom-deathmatch" || die "cannot make $DEST/doom-deathmatch on the Pager"
+        listing=$(pager_listing "$PAGER" "$DEST/doom-deathmatch") || die "cannot read $DEST/doom-deathmatch on the Pager"
+        put "$dm/payload.sh" "$DEST/doom-deathmatch" "$listing" 755
+        put "$dm/SHA256SUMS" "$DEST/doom-deathmatch" "$listing" 644
+        for f in doomgeneric doom1.wad; do
+            if echo "$listing" | grep -qxF "link $f ../doom/$f"; then
+                echo "    $f: unchanged (link to ../doom/$f)"
+            else
+                $PAGER_SSH -n "$PAGER" "cd $DEST/doom-deathmatch && rm -f $f && ln -s ../doom/$f $f" \
+                    || die "could not link $f on the Pager"
+                echo "    $f: linked to ../doom/$f"
+            fi
+        done
+    fi
+    say "The base payloads are on the Pager: Payloads > Games > DOOM"
+
+    # The WAD payloads: made again from wads/, so that they are this
+    # version's, and copied where they differ.
+    if ls "$R"/wads/*.[wW][aA][dD] >/dev/null 2>&1; then
+        say "WAD payloads (install-wads.sh)"
+        mkdir -p "$OUT"
+        PAGER="$PAGER" "$R/install-wads.sh" install > "$OUT/install-wads.log" 2>&1 \
+            || { tail -n 20 "$OUT/install-wads.log" >&2; die "install-wads.sh install failed: see $OUT/install-wads.log"; }
+        PAGER="$PAGER" "$R/install-wads.sh" deploy
+    fi
+}
+
+cmd_rollback() {
+    pager_ready
+    $PAGER_SSH -n "$PAGER" "[ -f $DEST/doom/doomgeneric.prev ]" \
+        || die "there is no doomgeneric.prev on the Pager to go back to"
+    $PAGER_SSH -n "$PAGER" "cd $DEST/doom && mv doomgeneric doomgeneric.swap && mv doomgeneric.prev doomgeneric && mv doomgeneric.swap doomgeneric.prev" \
+        || die "the swap failed: look at $DEST/doom on the Pager"
+    say "The Pager runs the engine it had before the last deploy; that one is doomgeneric.prev now."
+    echo "    ./build.sh rollback again swaps them back; ./build.sh deploy installs the packaged one."
+}
+
+# ----------------------------------------------------------------------------
+# status, update, clean
+# ----------------------------------------------------------------------------
+
+cmd_status() {
+    echo "Engine source   build/doomgeneric"
+    if [ -d "$ENGINE/.git" ]; then
+        echo "                $(engine_id)"
+    else
+        echo "                not cloned yet"
+    fi
+
+    echo "Built           $(describe "$BINARY")"
+    if [ -f "$OUT/engine" ]; then
+        echo "                from $(cat "$OUT/engine")"
+        if [ -d "$ENGINE/.git" ] && [ "$(cat "$OUT/engine")" != "$(engine_id)" ]; then
+            echo "                the source has moved since: ./build.sh build"
+        fi
+    fi
+
+    local packaged="$GAMES/doom/doomgeneric"
+    echo "Packaged        $(describe "$packaged")"
+    if [ -f "$packaged" ] && [ -f "$BINARY" ] && ! cmp -s "$packaged" "$BINARY"; then
+        echo "                not what was built last"
+    fi
+
+    echo "On the Pager    $PAGER"
+    if ! pager_reachable "$PAGER"; then
+        echo "                not connected"
+        return 0
+    fi
+    local listing there
+    listing=$(pager_listing "$PAGER" "$DEST/doom") || true
+    there=$(echo "$listing" | sed -n 's/^\([0-9a-f]\{64\}\)  doomgeneric$/\1/p')
+    if [ -z "$there" ]; then
+        echo "                no DOOM payload"
+    elif [ -f "$packaged" ] && [ "$there" = "$(sha256sum "$packaged" | cut -d' ' -f1)" ]; then
+        echo "                the packaged engine"
+    else
+        echo "                another engine (sha256 ${there:0:16})"
+    fi
+    if echo "$listing" | grep -q '  doomgeneric\.prev$'; then
+        echo "                and the one before it (doomgeneric.prev)"
+    fi
+    if pager_busy "$PAGER"; then
+        echo "                DOOM is running there, or one of its payloads is open"
+    fi
+}
+
+cmd_update() {
+    get_source
+    local branch
+    branch=$(git -C "$ENGINE" symbolic-ref -q --short HEAD) || die "the engine is not on a branch"
+    say "Fetching the engine's branch $branch"
+    git -C "$ENGINE" fetch origin "$branch" \
+        || die "origin has no branch $branch (a local one, not pushed?)"
+    git -C "$ENGINE" merge --ff-only FETCH_HEAD \
+        || die "the engine's branch cannot simply move up to origin's: it has work of its own. Nothing was changed."
+    say "The engine is at $(engine_id)"
+}
+
+cmd_clean() {
+    rm -rf "$OUT"
+    say "Removed build/pager. The SDK, the engine's source and the payloads are as they were."
+}
+
+# ----------------------------------------------------------------------------
+
+cmd="${1:-}"
+if [ $# -gt 0 ]; then
+    shift
+fi
+MAKE_ARGS=()
+REST=()
 for arg in "$@"; do
-    case $arg in
-        --no-deploy) SKIP_DEPLOY=1 ;;
-        --no-release) SKIP_RELEASE=1 ;;
-        --deploy-only|--sync) DEPLOY_ONLY=1 ;;
-        --dev) USE_DEV_BRANCH=1 ;;
-        --local) USE_LOCAL_SOURCE=1 ;;
-        --sync-payloads) SYNC_PAYLOADS=1 ;;
-        --clean) rm -rf "$BUILD_DIR"; echo "Cleaned build dir"; exit 0 ;;
-        --help|-h)
-            echo "Usage: $0 [options]"
-            echo "Options:"
-            echo "  --no-deploy     Skip deploying to Pager"
-            echo "  --no-release    Skip populating release directory"
-            echo "  --deploy-only   Sync release files to Pager without building"
-            echo "  --dev           Build from 'dev' branch (experimental)"
-            echo "  --local         Build from local ./doomgeneric/ source"
-            echo "  --sync-payloads Sync all payload.sh files to Pager"
-            echo "  --clean         Remove build directory and exit"
-            exit 0
-            ;;
+    case "$arg" in
+        [A-Z]*=*) MAKE_ARGS+=("$arg") ;;
+        *)        REST+=("$arg") ;;
     esac
 done
 
-# Override settings based on build type
-if [ "$USE_LOCAL_SOURCE" = "1" ]; then
-    RELEASE_DIR="$SCRIPT_DIR/payloads/user/games/doom-local"
-    RELEASE_DIR_DM="$SCRIPT_DIR/payloads/user/games/doom-deathmatch-local"
-    echo "*** LOCAL BUILD - using ./doomgeneric/ ***"
-elif [ "$USE_DEV_BRANCH" = "1" ]; then
-    DOOMGENERIC_BRANCH="dev"
-    RELEASE_DIR="$SCRIPT_DIR/payloads/user/games/doom-dev"
-    RELEASE_DIR_DM=""  # No deathmatch for dev builds
-    echo "*** DEV BUILD - using 'dev' branch ***"
-fi
-
-# Sync payloads mode: just sync payload.sh files
-if [ "$SYNC_PAYLOADS" = "1" ]; then
-    echo "Syncing all payload.sh files to $PAGER..."
-    PAYLOADS_DIR="$SCRIPT_DIR/payloads/user/games"
-    for dir in "$PAYLOADS_DIR"/doom* "$PAYLOADS_DIR"/doom2*; do
-        if [ -d "$dir" ] && [ -f "$dir/payload.sh" ]; then
-            name=$(basename "$dir")
-            echo "  $name"
-            ssh "$PAGER" "mkdir -p $DEST/$name" 2>/dev/null
-            scp -q "$dir/payload.sh" "$PAGER:$DEST/$name/"
-        fi
-    done
-    ssh "$PAGER" "chmod +x $DEST/*/payload.sh; ALERT '✅ Payloads synced!'" 2>/dev/null || true
-    echo "Done!"
-    exit 0
-fi
-
-# Deploy-only mode: just sync existing release files
-if [ "$DEPLOY_ONLY" = "1" ]; then
-    if [ "$USE_LOCAL_SOURCE" = "1" ]; then
-        echo "Deploying LOCAL release files to $PAGER..."
-        if [ ! -d "$RELEASE_DIR" ]; then
-            echo "ERROR: doom-local directory not found. Run './build.sh --local' first."
-            exit 1
-        fi
-        ssh "$PAGER" "mkdir -p $DEST/doom-local" 2>/dev/null || { echo "Cannot connect to $PAGER"; exit 1; }
-        scp "$RELEASE_DIR"/* "$PAGER:$DEST/doom-local/"
-        ssh "$PAGER" "chmod +x $DEST/doom-local/doomgeneric $DEST/doom-local/*.sh; ALERT '🎮 DOOM LOCAL synced!'" 2>/dev/null || true
-        echo "Done! LOCAL synced to $PAGER:$DEST/doom-local/"
-    elif [ "$USE_DEV_BRANCH" = "1" ]; then
-        echo "Deploying DEV release files to $PAGER..."
-        if [ ! -d "$RELEASE_DIR" ]; then
-            echo "ERROR: doom-dev directory not found. Run './build.sh --dev' first."
-            exit 1
-        fi
-        ssh "$PAGER" "mkdir -p $DEST/doom-dev" 2>/dev/null || { echo "Cannot connect to $PAGER"; exit 1; }
-        scp "$RELEASE_DIR"/* "$PAGER:$DEST/doom-dev/"
-        ssh "$PAGER" "chmod +x $DEST/doom-dev/doomgeneric $DEST/doom-dev/*.sh; ALERT '🎮 DOOM DEV synced!'" 2>/dev/null || true
-        echo "Done! DEV synced to $PAGER:$DEST/doom-dev/"
-    else
-        echo "Deploying release files to $PAGER..."
-        if [ ! -d "$RELEASE_DIR" ] || [ ! -d "$RELEASE_DIR_DM" ]; then
-            echo "ERROR: Release directories not found. Run build first."
-            exit 1
-        fi
-        ssh "$PAGER" "mkdir -p $DEST/doom $DEST/doom-deathmatch" 2>/dev/null || { echo "Cannot connect to $PAGER"; exit 1; }
-        scp "$RELEASE_DIR"/* "$PAGER:$DEST/doom/"
-        ssh "$PAGER" "chmod +x $DEST/doom/doomgeneric $DEST/doom/*.sh"
-        scp "$RELEASE_DIR_DM/payload.sh" "$RELEASE_DIR_DM/SHA256SUMS" "$PAGER:$DEST/doom-deathmatch/"
-        ssh "$PAGER" "cd $DEST/doom-deathmatch && rm -f doomgeneric doom1.wad && ln -s ../doom/doomgeneric . && ln -s ../doom/doom1.wad . && chmod +x *.sh; ALERT '🎮 DOOM synced!'" 2>/dev/null || true
-        echo "Done! Synced to $PAGER:$DEST/"
-    fi
-    exit 0
-fi
-
-echo "========================================"
-echo "  DOOM for WiFi Pineapple Pager"
-echo "========================================"
-
-# Check dependencies
-command -v curl >/dev/null || { echo "ERROR: curl required"; exit 1; }
-command -v git >/dev/null || { echo "ERROR: git required"; exit 1; }
-command -v make >/dev/null || { echo "ERROR: make required"; exit 1; }
-
-# Check for qemu on non-x86_64 hosts
-if ! uname -m | grep -q "x86_64"; then
-    command -v qemu-x86_64 >/dev/null || { echo "ERROR: qemu-x86_64 required (apt install qemu-user-static)"; exit 1; }
-fi
-
-mkdir -p "$BUILD_DIR"
-
-# 1. OpenWrt SDK
-if [ ! -f "$BUILD_DIR/openwrt-sdk/staging_dir/toolchain-mipsel_24kc_gcc-13.3.0_musl/bin/mipsel-openwrt-linux-musl-gcc" ]; then
-    echo "[1/6] Downloading OpenWrt SDK (24.10, GCC 13.3)..."
-    rm -rf "$BUILD_DIR/openwrt-sdk"
-    curl -L "$SDK_URL" -o "$BUILD_DIR/sdk.tar.zst"
-    zstd -d "$BUILD_DIR/sdk.tar.zst" -o "$BUILD_DIR/sdk.tar"
-    tar -xf "$BUILD_DIR/sdk.tar" -C "$BUILD_DIR"
-    rm "$BUILD_DIR/sdk.tar.zst" "$BUILD_DIR/sdk.tar"
-    mv "$BUILD_DIR"/openwrt-sdk-* "$BUILD_DIR/openwrt-sdk"
-else
-    echo "[1/6] SDK ready"
-fi
-
-# 2. Clone/update doomgeneric fork (skip if using local source)
-if [ "$USE_LOCAL_SOURCE" = "1" ]; then
-    echo "[2/6] Using local ./doomgeneric/ source"
-    DOOMGENERIC_DIR="$SCRIPT_DIR/doomgeneric"
-    if [ ! -d "$DOOMGENERIC_DIR/doomgeneric" ]; then
-        echo "ERROR: Local doomgeneric directory not found at $DOOMGENERIC_DIR"
-        exit 1
-    fi
-else
-    DOOMGENERIC_DIR="$BUILD_DIR/doomgeneric"
-    if [ ! -d "$BUILD_DIR/doomgeneric/.git" ]; then
-        echo "[2/6] Cloning doomgeneric-pager..."
-        rm -rf "$BUILD_DIR/doomgeneric"
-        git clone -b "$DOOMGENERIC_BRANCH" --depth 1 "$DOOMGENERIC_REPO" "$BUILD_DIR/doomgeneric"
-    else
-        echo "[2/6] Updating doomgeneric-pager..."
-        git -C "$BUILD_DIR/doomgeneric" fetch origin
-        git -C "$BUILD_DIR/doomgeneric" checkout "$DOOMGENERIC_BRANCH"
-        git -C "$BUILD_DIR/doomgeneric" reset --hard "origin/$DOOMGENERIC_BRANCH"
-        git -C "$BUILD_DIR/doomgeneric" clean -fd
-    fi
-fi
-
-# 3. Download WAD
-WAD_PATH="$DOOMGENERIC_DIR/doomgeneric/doom1.wad"
-if [ ! -f "$WAD_PATH" ]; then
-    echo "[3/6] Downloading doom1.wad..."
-    curl -L "$WAD_URL" -o "$WAD_PATH"
-else
-    echo "[3/6] WAD ready"
-fi
-
-# 4. Build
-echo "[4/6] Building..."
-
-# Set up SDK environment for LTO build
-# LTO requires the native SDK compiler (not QEMU wrapper)
-export OPENWRT_SDK="$BUILD_DIR/openwrt-sdk"
-export STAGING_DIR="$OPENWRT_SDK/staging_dir"
-export PATH="$OPENWRT_SDK/staging_dir/toolchain-mipsel_24kc_gcc-13.3.0_musl/bin:$PATH"
-
-# The SDK's toolchain wrappers try to LD_PRELOAD runas.so (x86-64) which fails on ARM64 hosts.
-# It's only used for cosmetic argv[0] in error messages - safe to skip.
-unset LD_PRELOAD
-
-# Clean and build with optimal flags:
-# - LTO enabled (default in Makefile)
-# - GCC prefetch enabled (default in Makefile)
-# - DSP enabled via -march=24kec (default)
-# - HOT_FUNC attributes on hot functions
-make -C "$DOOMGENERIC_DIR/doomgeneric" -f Makefile.mipsel clean
-make -C "$DOOMGENERIC_DIR/doomgeneric" -f Makefile.mipsel CC=mipsel-openwrt-linux-musl-gcc -j$(nproc)
-
-BINARY="$DOOMGENERIC_DIR/doomgeneric/doomgeneric"
-WAD="$DOOMGENERIC_DIR/doomgeneric/doom1.wad"
-
-echo ""
-echo "Build complete:"
-ls -lh "$BINARY" "$WAD"
-
-# Verify optimizations
-if command -v mipsel-linux-gnu-objdump &>/dev/null; then
-    DSP_COUNT=$(mipsel-linux-gnu-objdump -d "$BINARY" 2>/dev/null | grep -c "lwx\|lbux" || echo "?")
-    PREF_COUNT=$(mipsel-linux-gnu-objdump -d "$BINARY" 2>/dev/null | grep -c "pref" || echo "?")
-    echo "Optimizations: $DSP_COUNT DSP loads, $PREF_COUNT prefetch instructions"
-fi
-
-# 5. Populate release directories
-if [ "$SKIP_RELEASE" = "0" ]; then
-    echo ""
-    echo "[5/6] Populating release directories..."
-    mkdir -p "$RELEASE_DIR"
-    
-    # Main payload
-    cp "$BINARY" "$RELEASE_DIR/"
-    cp "$WAD" "$RELEASE_DIR/"
-    
-    # Use appropriate payload script
-    if [ "$USE_DEV_BRANCH" = "1" ]; then
-        # Dev build: create simple payload
-        cat > "$RELEASE_DIR/payload.sh" << 'DEVPAYLOAD'
-#!/bin/bash
-# Title: DOOM DEV
-# Description: Experimental DOOM build
-# Author: @lmacken
-# Version: dev
-# Category: Games
-
-PAYLOAD_DIR="/root/payloads/user/games/doom-dev"
-cd "$PAYLOAD_DIR" || exit 1
-chmod +x ./doomgeneric
-
-LOG "DOOM DEV (experimental build)"
-LOG ""
-LOG "D-pad=Move  Red=Fire"
-LOG "Green+Up=Use  Green+L/R=Strafe"
-LOG "Red+Green=Quit"
-LOG ""
-LOG "Press any button..."
-WAIT_FOR_INPUT >/dev/null 2>&1
-
-/etc/init.d/pineapplepager stop 2>/dev/null
-/etc/init.d/pineapd stop 2>/dev/null
-sleep 1
-
-./doomgeneric -iwad "$PAYLOAD_DIR/doom1.wad" >/tmp/doom.log 2>&1
-
-/etc/init.d/pineapplepager start 2>/dev/null &
-/etc/init.d/pineapd start 2>/dev/null &
-DEVPAYLOAD
-    elif [ "$USE_LOCAL_SOURCE" = "1" ]; then
-        # Local build: create simple payload with LOCAL title
-        cat > "$RELEASE_DIR/payload.sh" << 'LOCALPAYLOAD'
-#!/bin/bash
-# Title: DOOM LOCAL
-# Description: Local dev build for testing
-# Author: @lmacken
-# Version: local
-# Category: Games
-
-PAYLOAD_DIR="/root/payloads/user/games/doom-local"
-cd "$PAYLOAD_DIR" || exit 1
-chmod +x ./doomgeneric
-
-LOG "DOOM LOCAL (dev build)"
-LOG ""
-LOG "D-pad=Move  Red=Fire"
-LOG "Green+Up=Use  Green+L/R=Strafe"
-LOG "Red+Green=Quit"
-LOG ""
-LOG "Press any button..."
-WAIT_FOR_INPUT >/dev/null 2>&1
-
-/etc/init.d/php8-fpm stop 2>/dev/null
-/etc/init.d/nginx stop 2>/dev/null
-/etc/init.d/bluetoothd stop 2>/dev/null
-/etc/init.d/pineapplepager stop 2>/dev/null
-/etc/init.d/pineapd stop 2>/dev/null
-echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
-sleep 1
-
-./doomgeneric -iwad "$PAYLOAD_DIR/doom1.wad" >/tmp/doom.log 2>&1
-
-/etc/init.d/php8-fpm start 2>/dev/null &
-/etc/init.d/nginx start 2>/dev/null &
-/etc/init.d/bluetoothd start 2>/dev/null &
-/etc/init.d/pineapplepager start 2>/dev/null &
-/etc/init.d/pineapd start 2>/dev/null &
-LOCALPAYLOAD
-    else
-        cp "$SCRIPT_DIR/payload.sh" "$RELEASE_DIR/"
-    fi
-    chmod +x "$RELEASE_DIR/doomgeneric" "$RELEASE_DIR/payload.sh"
-    (cd "$RELEASE_DIR" && sha256sum doomgeneric doom1.wad payload.sh > SHA256SUMS)
-    
-    echo ""
-    echo "Release: $RELEASE_DIR"
-    ls -lh "$RELEASE_DIR"
-    
-    # Deathmatch variant
-    if [ -n "$RELEASE_DIR_DM" ]; then
-        mkdir -p "$RELEASE_DIR_DM"
-        rm -f "$RELEASE_DIR_DM/doomgeneric" "$RELEASE_DIR_DM/doom1.wad"
-        
-        if [ "$USE_LOCAL_SOURCE" = "1" ]; then
-            # Local build: copy files (different directory structure)
-            cp "$BINARY" "$RELEASE_DIR_DM/"
-            cp "$WAD" "$RELEASE_DIR_DM/"
-            sed -e 's|/user/games/doom-deathmatch|/user/games/doom-deathmatch-local|g' \
-                -e 's|# Title: DOOM Deathmatch$|# Title: DOOM Deathmatch LOCAL|' \
-                "$SCRIPT_DIR/payload-deathmatch.sh" > "$RELEASE_DIR_DM/payload.sh"
+case "$cmd" in
+    "")
+        cmd_build
+        if pager_reachable "$PAGER"; then
+            cmd_deploy
         else
-            # Normal build: symlinks to ../doom/ to save space
-            ln -s ../doom/doomgeneric "$RELEASE_DIR_DM/doomgeneric"
-            ln -s ../doom/doom1.wad "$RELEASE_DIR_DM/doom1.wad"
-            sed 's|/user/games/doom"|/user/games/doom-deathmatch"|g' \
-                "$SCRIPT_DIR/payload-deathmatch.sh" > "$RELEASE_DIR_DM/payload.sh"
+            say "No Pager at $PAGER: built, not deployed (./build.sh deploy once it is connected)"
         fi
-        chmod +x "$RELEASE_DIR_DM/payload.sh"
-        (cd "$RELEASE_DIR_DM" && sha256sum payload.sh > SHA256SUMS)
-        echo ""
-        echo "Release: $RELEASE_DIR_DM"
-        ls -lh "$RELEASE_DIR_DM"
-    fi
-else
-    echo ""
-    echo "[5/6] Skipping release (--no-release)"
-fi
-
-# 6. Deploy to Pager
-if [ "$SKIP_DEPLOY" = "0" ]; then
-    echo ""
-    echo "[6/6] Deploying to $PAGER..."
-    
-    if [ "$USE_LOCAL_SOURCE" = "1" ]; then
-        # Local build: deploy to doom-local/ and doom-deathmatch-local/
-        ssh "$PAGER" "mkdir -p $DEST/doom-local $DEST/doom-deathmatch-local" 2>/dev/null || { echo "Cannot connect to $PAGER"; exit 1; }
-        scp "$RELEASE_DIR"/* "$PAGER:$DEST/doom-local/"
-        ssh "$PAGER" "chmod +x $DEST/doom-local/doomgeneric $DEST/doom-local/*.sh" 2>/dev/null || true
-        # Deathmatch-local: symlink to doom-local binary, copy payload
-        scp "$RELEASE_DIR_DM/payload.sh" "$PAGER:$DEST/doom-deathmatch-local/" 2>/dev/null || true
-        ssh "$PAGER" "cd $DEST/doom-deathmatch-local && rm -f doomgeneric doom1.wad && ln -s ../doom-local/doomgeneric . && ln -s ../doom-local/doom1.wad . && chmod +x *.sh; ALERT '🎮 DOOM LOCAL deployed!'" 2>/dev/null || true
-        echo ""
-        echo "========================================"
-        echo "  LOCAL build deployed to:"
-        echo "    - DOOM LOCAL"
-        echo "    - DOOM Deathmatch LOCAL"
-        echo "  in Payloads > Games menu"
-        echo "========================================"
-    elif [ "$USE_DEV_BRANCH" = "1" ]; then
-        # Dev build: deploy to doom-dev/
-        ssh "$PAGER" "mkdir -p $DEST/doom-dev" 2>/dev/null || { echo "Cannot connect to $PAGER"; exit 1; }
-        scp "$RELEASE_DIR"/* "$PAGER:$DEST/doom-dev/"
-        ssh "$PAGER" "chmod +x $DEST/doom-dev/doomgeneric $DEST/doom-dev/*.sh; ALERT '🎮 DOOM DEV deployed!'" 2>/dev/null || true
-        echo ""
-        echo "========================================"
-        echo "  DEV build deployed to DOOM DEV"
-        echo "  in Payloads > Games menu"
-        echo "========================================"
-    else
-        # Normal build: deploy doom/ and doom-deathmatch/
-        ssh "$PAGER" "mkdir -p $DEST/doom $DEST/doom-deathmatch" 2>/dev/null || { echo "Cannot connect to $PAGER (use --no-deploy to skip)"; exit 1; }
-        scp "$RELEASE_DIR"/* "$PAGER:$DEST/doom/"
-        ssh "$PAGER" "chmod +x $DEST/doom/doomgeneric $DEST/doom/*.sh"
-        scp "$RELEASE_DIR_DM/payload.sh" "$RELEASE_DIR_DM/SHA256SUMS" "$PAGER:$DEST/doom-deathmatch/"
-        ssh "$PAGER" "cd $DEST/doom-deathmatch && rm -f doomgeneric doom1.wad && ln -s ../doom/doomgeneric . && ln -s ../doom/doom1.wad . && chmod +x *.sh; ALERT '🎮 DOOM deployed!'" 2>/dev/null || true
-        echo ""
-        echo "========================================"
-        echo "  Done! Find DOOM & DOOM Deathmatch"
-        echo "  in the Payloads > Games menu"
-        echo "========================================"
-    fi
-else
-    echo ""
-    echo "[6/6] Skipping deploy (--no-deploy)"
-    echo ""
-    echo "To deploy manually:"
-    echo "  scp $RELEASE_DIR/* $PAGER:$DEST/doom/"
-    echo "  scp $RELEASE_DIR_DM/payload.sh $RELEASE_DIR_DM/SHA256SUMS $PAGER:$DEST/doom-deathmatch/"
-    echo "  ssh $PAGER \"cd $DEST/doom-deathmatch && ln -sf ../doom/doomgeneric . && ln -sf ../doom/doom1.wad .\""
-fi
+        ;;
+    build|--no-deploy)
+        cmd_build
+        ;;
+    test)
+        cmd_test "${REST[@]}"
+        ;;
+    deploy|--deploy-only|--sync)
+        cmd_deploy
+        ;;
+    all)
+        cmd_build
+        if ! cmd_test "${REST[@]}"; then
+            die "the tests failed: nothing was deployed"
+        fi
+        cmd_deploy
+        ;;
+    status)   cmd_status ;;
+    rollback) cmd_rollback ;;
+    update)   cmd_update ;;
+    clean|--clean) cmd_clean ;;
+    -h|--help|help) usage ;;
+    --local|--dev|--no-release|--sync-payloads)
+        usage >&2
+        echo >&2
+        case "$cmd" in
+            --local)         die "--local is gone: what is in build/doomgeneric is always what gets built" ;;
+            --dev)           die "--dev is gone: clone another branch with DOOM_BRANCH=dev, or check one out in build/doomgeneric" ;;
+            --no-release)    die "--no-release is gone: the binary alone is build/pager/doomgeneric" ;;
+            --sync-payloads) die "--sync-payloads is gone: ./build.sh deploy copies every payload that differs" ;;
+        esac
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

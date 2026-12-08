@@ -1,15 +1,8 @@
 #!/bin/bash
 #
-# setup.sh - one-time setup for tests/run: build the "pager-test" podman
-# image (rootless; nothing is installed on the host). Needs the pager-qemu
-# image, see tools/pager-emu, and network access for Debian packages and one
-# header from QEMU's repository.
+# setup.sh - one-time setup for tests/run: the podman images it runs in
+# (rootless; nothing is installed on the host). tools/setup.sh makes them,
+# with the image that building uses; this is the same thing under the name
+# the tests' notes know.
 #
-set -e
-T="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-podman image exists pager-qemu || {
-    echo "the pager-qemu image is missing: see the setup lines in tools/pager-emu and tools/pager-cc" >&2
-    exit 1
-}
-podman build -t pager-test -f "$T/emu/Containerfile" "$T/emu"
-podman run --rm pager-test sh -c 'qemu-mipsel --version | head -1; gcc --version | head -1'
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tools/setup.sh" "$@"

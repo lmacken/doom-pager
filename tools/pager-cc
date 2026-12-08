@@ -4,16 +4,13 @@
 # SDK (e.g. aarch64 without qemu-user binfmt).
 #
 # Runs Debian's mipsel-linux-gnu-gcc inside a rootless podman container
-# ("pager-xgcc"), but compiles and links against the OpenWrt SDK's musl
-# soft-float sysroot, so the output is a static binary equivalent in ABI to
-# what the SDK toolchain produces (mipsel 24KEc, soft-float, musl).
+# ("pager-xgcc": tools/setup.sh makes the image), but compiles and links
+# against the OpenWrt SDK's musl soft-float sysroot, so the output is a
+# static binary equivalent in ABI to what the SDK toolchain produces
+# (mipsel 24KEc, soft-float, musl).
 #
 # Usage: tools/pager-cc [gcc args...]        (paths must be inside the repo)
 #        tools/pager-cc --make [make args...] (run make with CC=this compiler)
-#
-# One-time setup:
-#   printf 'FROM docker.io/library/debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu make binutils-mipsel-linux-gnu\n' \
-#     | podman build -t pager-xgcc -
 #
 # NOTE: this is GCC 12.2, not the SDK's 13.3 the release build is tuned and
 # PGO-profiled for. Fine for tools and functional testing; do release and

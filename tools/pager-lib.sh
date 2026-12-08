@@ -38,6 +38,39 @@ pager_put() {
     $PAGER_SSH -n "$1" "chmod ${4:-644} '$3.new' && mv '$3.new' '$3'"
 }
 
+# pager_listing HOST DIR: what is in DIR on the Pager, a line each:
+# "<sha256>  <name>" for a file, "link <name> <target>" for a link. Nothing
+# when the directory is not there.
+pager_listing() {
+    $PAGER_SSH -n "$1" "[ -d '$2' ] || exit 0; cd '$2' && for f in * .[!.]*; do if [ -L \"\$f\" ]; then echo \"link \$f \$(readlink \"\$f\")\"; elif [ -f \"\$f\" ]; then sha256sum \"\$f\"; fi; done"
+}
+
+# pager_sync_file HOST FILE REMOTE-DIR LISTING [MODE]: FILE into REMOTE-DIR,
+# unless LISTING (pager_listing) shows it there already. What arrives is
+# compared with the file. Says what it did and returns 0 when there was
+# nothing to do, 2 when the file was copied and 1 when the Pager does not
+# have it now.
+pager_sync_file() {
+    local host="$1" src="$2" dir="$3" listing="$4" mode="${5:-644}"
+    local name sum
+    name=$(basename "$src")
+    sum=$(sha256sum "$src" | cut -d' ' -f1)
+    if echo "$listing" | grep -qxF "$sum  $name"; then
+        echo "    $name: unchanged"
+        return 0
+    fi
+    if ! pager_put "$host" "$src" "$dir/$name" "$mode"; then
+        echo "    $name: the copy failed" >&2
+        return 1
+    fi
+    if [ "$($PAGER_SSH -n "$host" "sha256sum '$dir/$name'" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
+        echo "    $name: the copy on the Pager is not the same as the file here" >&2
+        return 1
+    fi
+    echo "    $name: copied ($(stat -c%s "$src") bytes)"
+    return 2
+}
+
 # pager_payload_takeover: prints the lines of a game payload (bash, run on
 # the Pager) that hand the screen and the buzzer to the game: the Pager's
 # own services are stopped, and however the payload ends after that they

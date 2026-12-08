@@ -3,21 +3,32 @@
 # pager-make - build DOOM for the Pager with the real OpenWrt SDK compiler
 # (GCC 13.3) from a host that cannot run it natively.
 #
-# Runs make inside the rootless podman image "pager-xgcc" (see tools/pager-cc
-# for how to create it); the x86-64 SDK toolchain runs through qemu-user
-# binfmt on the host.
+# Runs make inside the rootless podman image "pager-xgcc" (tools/setup.sh
+# makes it); the x86-64 SDK toolchain runs through qemu-user binfmt on the
+# host.
+#
+# ./build.sh is the way to build the engine for the Pager, and calls this
+# where it has to. This is for the other builds:
 #
 # Usage: tools/pager-make OBJDIR=build-x OUTPUT=doomgeneric-x [HIRES=0] [HEADLESS=1] ...
 #
 # The default build is native 480x222; HIRES=0 gives the 320x200 one.
 #
-# On the fps-rendering branch the Makefile tracks headers and build settings
-# itself. On older branches it does not: after changing a header, a struct
-# or a flag there, delete the OBJDIR first.
+# The Makefile tracks headers and build settings itself. On the engine's
+# older "pager" branch it does not: after changing a header, a struct or a
+# flag there, delete the OBJDIR first.
 #
 set -e
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TC="$R/build/openwrt-sdk/staging_dir/toolchain-mipsel_24kc_gcc-13.3.0_musl/bin"
+[ -x "$TC/mipsel-openwrt-linux-musl-gcc" ] || {
+    echo "pager-make: no SDK in build/openwrt-sdk: ./build.sh fetches it" >&2
+    exit 1
+}
+podman image exists pager-xgcc || {
+    echo "pager-make: the podman image pager-xgcc is missing: run tools/setup.sh" >&2
+    exit 1
+}
 exec podman run --rm -v "$R:$R:z" -w "$R/build/doomgeneric/doomgeneric" \
     -e STAGING_DIR="$R/build/openwrt-sdk/staging_dir" -e TC="$TC" pager-xgcc \
     sh -c 'PATH="$TC:$PATH"; exec make -f Makefile.mipsel CC=mipsel-openwrt-linux-musl-gcc -j8 "$@"' make "$@"

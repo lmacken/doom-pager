@@ -3,9 +3,7 @@
 # pager-emu - run a MIPS Pager binary on this host under qemu-user.
 #
 # Uses the rootless podman image "pager-qemu" (pager-xgcc plus Debian's
-# qemu-user-static). One-time setup:
-#   printf 'FROM localhost/pager-xgcc\nRUN apt-get update && apt-get install -y --no-install-recommends qemu-user-static\n' \
-#     | podman build -t pager-qemu -
+# qemu-user-static); tools/setup.sh makes it.
 #
 # Usage: tools/pager-emu <binary> [args...]
 #   The repo is mounted at its own path. Set PAGER_EMU_DIR to mount (and
