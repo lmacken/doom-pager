@@ -96,7 +96,6 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 - In a DEHACKED patch, things and frames beyond DOOM's own (DEHEXTRA, DSDHacked) and the code pointers and flags of MBF and MBF21 are not understood. The rest of the patch is read, with a warning.
 - SIGIL and SIGIL II show their 128-row sky, not the taller one they bring for ports in which the player can look up.
 - Sound and the 25 frames a second need Pager firmware 2.1.0.
-- Deathmatch has not been played with this engine yet. Its network code is v6.0's, except that leaving the lobby now redraws the whole screen.
 
 ## v6.0 (2026-01-16)
 
