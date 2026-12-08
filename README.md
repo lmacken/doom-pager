@@ -21,6 +21,27 @@ scp -r payloads/user/games/doom root@172.16.52.1:/root/payloads/user/games/
 
 Then find DOOM in: **Payloads → Games → DOOM**
 
+Sound and the fast display path need Pager firmware 2.1.0 or later. On older firmware the game runs without sound and at a lower frame rate.
+
+## What You Get
+
+| | |
+|:---:|:---:|
+| ![Native resolution with the HUD](img/native-hud.png) | ![Crosshair](img/native-crosshair.png) |
+| ![The Pager extras page](img/pager-extras.png) | ![The status bar, for those who want it back](img/native-statusbar.png) |
+
+*The frames the engine sends to the panel, taken from the test build: the HUD, the crosshair, the Pager extras page, and the status bar for those who want it back.*
+
+- **The panel's own resolution.** The game is drawn at 480×222, one sample for every pixel of the panel, with a field of view of 117°.
+- **About 25 frames a second**, each one whole, and motion drawn between game tics so that it stays even.
+- **A HUD in place of the status bar**: the view takes the full height, with health and armour at the bottom left, ammo and keys at the bottom right. The status bar is an option away.
+- **Sound effects** through the Pager's buzzer. Music is there as well, and off in the payloads.
+- **Pager extras**: auto use, autosave, a crosshair, vibration and D-pad lights when you are hurt, on a page of their own in the Options menu.
+- **Your own WADs**: every id game, SIGIL and SIGIL II as Episodes 5 and 6, No Rest for the Living and the Master Levels as games of their own. WADs that describe their maps in a UMAPINFO lump or change the game with a DEHACKED patch are read.
+- **Multiplayer deathmatch** against other Pagers and desktop players.
+
+[CHANGELOG.md](CHANGELOG.md) has what changed in each release.
+
 ## Supported WADs
 
 | | |
@@ -69,13 +90,18 @@ Then find DOOM in: **Payloads → Games → DOOM**
 ./install-wads.sh deploy    # Deploy to Pager via SSH
 ```
 
+`./build.sh deploy` runs the last two as well, after the base payloads.
+
 ### WAD Compatibility Notes
 
-- **The add-ons describe themselves.** A WAD that puts its maps into the places of DOOM's has to tell the engine what is different about them: which map follows which, what a level is called, its sky and music, where the game ends. The recent releases of all four add-ons (and of TNT and Plutonia) do so in a [UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) lump, and the engine reads it (`u_mapinfo.c`; what an entry means is as in [Woof](https://github.com/fabiangreffrath/woof)): the order of the maps by either exit, level names, sky, music, par time, the texts between maps, the ending (a picture or the cast), the episodes of the menu, and what the death of the last boss of a kind sets off. `-nomapinfo` leaves the lumps unread. A WAD can also bring a [DEHACKED](https://doomwiki.org/wiki/DeHackEd) patch as a lump, which changes the game's own tables (a monster's hit points, the frames of its animation, weapons, par times, texts), and that is read as well: the reader is [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom)'s, which this engine comes from, with what [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) adds for patches in Boom's form (`[PARS]`, `[CODEPTR]`, flags by name, no header line). `-nodehlump` leaves the lumps unread, `-deh FILE` reads a patch from a file. A patch that goes beyond DOOM's own tables (DEHEXTRA, MBF, MBF21, DSDHacked) is read as far as it stays within them, with a warning for the rest. For a release of a WAD without the lumps, and for the few things they do not carry, the engine has the rules of Crispy Doom for SIGIL, SIGIL II and No Rest for the Living.
-- **SIGIL** and **SIGIL II** are Episodes 5 and 6: an entry of their own in the episode menu (the fifth, when one of the two is loaded), with their level names, intermission picture, music, secret level, closing text and credits. SIGIL's par times and the 9000 hit points of SIGIL II's last boss are in the WADs' DEHACKED patches (the patch gives every spider mastermind 9000; the engine keeps DOOM's 3000 outside Episode 6). Not from a lump: the sky, for which the lump names a picture of 240 rows made for engines in which the player can look up; this one draws the 128-row picture that both WADs bring as well. SIGIL II is loaded with `-merge`: it adds a flat and patches that `-file` does not find.
-- **Either SIGIL with an older engine.** The WAD payloads run the engine of the base DOOM payload, and look at it when they start. One from before Episodes 5 and 6 gets a file that takes another episode's place: for SIGIL the `SIGIL_COMPAT` file of the same download (Episode 3; put it into `wads/` beside the regular one, as `sigil_compat.wad` or under its own name), for SIGIL II a copy that `install-wads.sh` converts (`tools/make-sigil2-compat.py`; Episode 1, because only there the secret exit of map 3 leads back to map 4). Those keep the level names on the automap, the par times and the closing text of DOOM's own episode. A game saved in one form is not a game of the other, so each has its own directory in the payload (`.savegame`, and `.savegame-episode5` or `.savegame-episode6`). `./install-wads.sh deploy` says which form the engine on the Pager will play.
-- **No Rest for the Living** takes the place of the first nine maps of DOOM II and is a game of its own: its level names, par times, music and skies, the secret exit of map 4 to map 9 and from there to map 5, no story text after map 6, and after map 8 its closing text and the cast. Its lump and the engine's own rules (which know the WAD by its file name, `nerve.wad`) give the same game; the tests play both. An engine from before either plays the maps with DOOM II's rules: the secret exit of map 4 does not reach the secret level, DOOM II's story text appears after map 6, and after map 8 the game goes on to map 9 and DOOM II's map 10.
-- The **Master Levels** (the 21 maps in one file of the 2024 release) take the place of the first 21 maps of DOOM II, and all that is theirs is in the lump: the order, with the secret level Bad Dream behind map 18 and the way back to map 19; level names, the three skies and the music of each map; the way that opens when the mancubi of maps 19 and 20 have died; no story text of DOOM II's after maps 6 and 11, and their own text and the cast after map 20. No par times are shown: the WAD gives none, and DOOM II's are for other maps. An engine from before plays them as DOOM II's maps 1 to 21: DOOM II's level names on the automap, its skies, music, par times and story texts, the secret exit of map 18 leading on to map 19, the secret level as map 21 after map 20, and DOOM II's map 22 after that.
+- **The add-ons describe themselves.** A WAD that puts its maps into the places of DOOM's has to tell the engine what is different about them: which map follows which, what a level is called, its sky and music, where the game ends. The recent releases of all four add-ons (and of TNT and Plutonia) do so in a [UMAPINFO](https://doomwiki.org/wiki/UMAPINFO) lump, and the engine reads it, with the meaning each entry has in [Woof](https://github.com/fabiangreffrath/woof). `-nomapinfo` leaves the lumps unread.
+- **DEHACKED patches are read.** A WAD can bring a [DEHACKED](https://doomwiki.org/wiki/DeHackEd) patch as a lump, which changes the game's own tables: a monster's hit points, the frames of its animation, weapons, par times, texts. The reader is [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom)'s, which this engine comes from, with what [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) adds for patches in Boom's form (`[PARS]`, `[CODEPTR]`, flags by name, no header line). `-nodehlump` leaves the lumps unread, `-deh FILE` reads a patch from a file.
+- **What other WADs need.** Maps have to be in DOOM's original format. WADs made for Boom, MBF or MBF21 are not supported, and the engine does not warn of them. A patch that goes beyond DOOM's own tables (DEHEXTRA, MBF, MBF21, DSDHacked) is read as far as it stays within them, with a warning for the rest.
+- **SIGIL** and **SIGIL II** are Episodes 5 and 6, with an entry of their own in the episode menu and their level names, intermission picture, music, secret level, closing text and credits. SIGIL II is loaded with `-merge`: it adds a floor texture and wall patches that `-file` does not find. Their sky is the 128-row picture that both WADs bring, not the taller one made for engines in which the player can look up.
+- **Either SIGIL with an older engine.** The WAD payloads run the engine of the base DOOM payload and look at it when they start. One from before Episodes 5 and 6 gets a file that takes the place of another episode: for SIGIL the `SIGIL_COMPAT` file of the same download (Episode 3; put it into `wads/` beside the regular one), for SIGIL II a copy that `install-wads.sh` converts (Episode 1). A game saved in one form is not a game of the other, so each has its own directory in the payload. `./install-wads.sh deploy` says which form the engine on the Pager will play.
+- **No Rest for the Living** takes the place of the first nine maps of DOOM II and is a game of its own: its level names, par times, music and skies, the secret exit of map 4 to map 9 and from there to map 5, and after map 8 its closing text and the cast.
+- The **Master Levels** (the 21 maps in one file of the 2024 release) are a game of their own as well: their order, with the secret level Bad Dream behind map 18, their names, skies and music, and their own ending after map 20. No par times are shown: the WAD gives none.
+- With an engine from before this release, No Rest for the Living and the Master Levels play as maps of DOOM II, with its names and its rules between maps.
 
 ## Controls
 
@@ -95,6 +121,39 @@ Then find DOOM in: **Payloads → Games → DOOM**
 ### USB Keyboard Support
 
 External USB keyboards work alongside the Pager's built-in buttons. **Plug in your keyboard before launching the game** - input devices are detected at startup.
+
+### Pager Extras
+
+**Options → Pager extras** in the game's menu holds settings for playing with a D-pad and two buttons. Left, right or select changes one, and a line underneath says what it does. They are kept from one start to the next, in `extras.cfg` of the DOOM payload, which the deathmatch and WAD payloads use as well.
+
+| Setting | What it does | Starts as |
+|---------|--------------|-----------|
+| Always run | Run without a run key | Off |
+| Auto use | Opens the door, or presses the switch, that you walk up to. Never an exit, never a door without its key | Off |
+| Autosave | Saves each level as it starts. Dying goes back to the last save of that level instead of to its start with a pistol | Off |
+| Secret message | "A SECRET IS REVEALED!" when you find one | Off |
+| Crosshair | Off, on, or "target": red while a shot would hit | Off |
+| Vibration | The motor runs when you are hurt, longer for more damage. "All" adds your own shots and pickups | All |
+| D-pad lights | Dark while playing, a red flash when you are hurt | On |
+
+## Display and Sound
+
+The engine starts with the display settings that looked best on the Pager. To change something, add an option to the line of a payload's `payload.sh` that starts `./doomgeneric`.
+
+| Option | What it does |
+|--------|--------------|
+| `-sbar hud\|stretch\|1x` | The HUD (default), the status bar across the full width, or the status bar at one art pixel per panel pixel |
+| `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
+| `-fov <60..125>` | The field of view in degrees (default 117) |
+| `-nointerp` | No motion between game tics |
+| `-nomusic` | No music. The payloads pass it: take it out to hear the music |
+| `-mussynth pulse\|opl` | The music on pulse waves in the range where the buzzer is loud (default), or the Sound Blaster rendition on an emulated OPL2 chip |
+| `-gamevol N` | Both volume sliders at the start |
+| `-nosound` | No sound at all |
+| `-alwaysrun`, `-autouse`, `-autosave`, `-secrets`, `-leds` `<0\|1>`, `-crosshair`, `-vibrate` `<0\|1\|2>` | What a Pager extra starts as |
+| `-nomapinfo`, `-nodehlump` | Leave a WAD's UMAPINFO or DEHACKED lumps unread |
+
+The buzzer is a piezo disc: next to nothing comes out of it below 1 kHz. The effects are DOOM's own samples, driven into a clipper that turns their thumps into harmonics the buzzer does reproduce. The WAD's PC speaker versions of the effects can be played instead, or on top (`-sndpc 1|2`).
 
 ## Multiplayer Deathmatch
 
@@ -125,26 +184,38 @@ chocolate-doom -iwad doom1.wad -connect 64.227.99.100:2342
 ## Build from Source
 
 ```bash
-./build.sh
+./build.sh            # build, then deploy if a Pager is connected
+./build.sh build      # build the engine and put it into the payloads
+./build.sh test       # run the regression suite (--full: every map of every WAD)
+./build.sh deploy     # copy the payloads to the Pager, without building
+./build.sh all        # build, test, and deploy if every test passed
+./build.sh status     # the source, the build and what is on the Pager
+./build.sh rollback   # on the Pager, put back the engine the last deploy replaced
 ```
 
-This will:
-1. Download the OpenWrt SDK (~400MB, cached in `build/`)
-2. Clone our [doomgeneric fork](https://github.com/lmacken/doomgeneric-pager) (`pager` branch)
-3. Cross-compile for MIPS
-4. Deploy to Pager (if connected)
+A build:
+1. Downloads the OpenWrt SDK (~400MB, once, into `build/`)
+2. Clones our [doomgeneric fork](https://github.com/lmacken/doomgeneric-pager) into `build/doomgeneric` (once)
+3. Cross-compiles for MIPS (`build/pager/doomgeneric`)
+4. Puts the engine into `payloads/user/games/doom` and writes the checksums
 
-For experimental builds, use `./build.sh --dev` which pulls from the `dev` branch and creates a separate `DOOM DEV` payload.
+The engine's source is built as it is. Nothing resets it, so you can work in `build/doomgeneric` and build what is there; `./build.sh update` fetches its branch and moves up to it. `./build.sh build HIRES=0` passes a setting to make (this one builds the 320×200 engine).
+
+A deploy copies only the files that differ and compares each copy with the original. It refuses while DOOM is running on the Pager, and keeps the engine it replaces as `doomgeneric.prev`. After the base payloads it installs and deploys the WAD payloads for what is in `wads/`. `PAGER=root@host` names another Pager.
 
 ### Requirements
 
-- Linux (tested on Ubuntu/Debian)
-- `curl`, `git`, `make`
-- `qemu-user-static` (on non-x86_64 hosts)
+- Linux, with `curl`, `git`, `zstd` and `tar`
+- `make`, or `podman`: without `make` the build runs in a rootless podman image, which `tools/setup.sh` makes, once
+- On a host that is not x86-64, `qemu-user-static` as well (Fedora: `qemu-user-static-x86`): the SDK's compiler is an x86-64 program
 
 ```bash
-sudo apt install curl git make qemu-user-static
+sudo apt install curl git zstd make qemu-user-static
 ```
+
+### Tests
+
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 98 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 318, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 ## Screenshots
 
@@ -160,7 +231,8 @@ Capture a screenshot from your Pager's framebuffer and save it locally:
 
 - **CPU**: [MIPS 24KEc](https://en.wikipedia.org/wiki/MIPS_architecture#MIPS32/64_Release_2) @ 580MHz (soft-float, 8-stage pipeline)
 - **RAM**: 64MB DDR2
-- **Display**: 222×480 [RGB565](https://en.wikipedia.org/wiki/High_color) via SPI (~20 FPS refresh limit)
+- **Display**: 222×480 [RGB565](https://en.wikipedia.org/wiki/High_color) via SPI, mounted sideways. A full frame takes about 37 ms to send with firmware 2.1.0: about 25 frames a second
+- **Sound**: a piezo buzzer on a PWM output, an ALSA PCM device since firmware 2.1.0
 - **Input**: GPIO buttons via `/dev/input/event0`
 
 ### Rendering Limits (Increased for SIGIL and Complex WADs)
@@ -178,23 +250,31 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 ### Engine Modifications
 
 **Display Pipeline**
-- 16-bit RGB565 framebuffer support with direct writes
-- 90° CCW rotation for portrait display orientation
-- Full-screen stretched scaling with widened FOV (gameplay)
-- Aspect-correct rendering with letterboxing (menus/title)
-- Precomputed lookup tables for X/Y scaling (32-byte cache-aligned)
+- The game is rendered into a 480×222 buffer, the panel's own size, and rotated onto the 222×480 framebuffer (16-bit RGB565)
+- The 3D view fills the panel at a field of view of 117°; menus, the title and the screens between levels keep their shape between black bars
+- A thread sends each frame to the panel as soon as it is drawn, and only the rows in use
+- Motion is interpolated between game tics: the view, things, the weapon, doors and lifts (from Crispy Doom)
+- `HIRES=0` builds the earlier engine: 320×200, stretched over the panel by lookup tables
 
 **Frame Pacing**
 - Default 35 FPS cap matches DOOM's native [TICRATE](https://doomwiki.org/wiki/Tic)
 - `clock_nanosleep()` with absolute timing for precise frame pacing
-- Reduces CPU usage and heat compared to uncapped rendering
-- Display limited to ~20 FPS via SPI, but 35 FPS ensures smooth game logic
+- The panel takes about 25 frames a second; each is drawn for the moment it will be shown
+
+**Sound**
+- A mixer thread writes to the kernel's PCM interface directly (the Pager has no libasound); the stream only runs while something is audible
+- DOOM's samples through a clipper, or the WAD's PC speaker effects as band-limited square waves
+- Music on pulse-wave voices, or Chocolate Doom's OPL player on DOSBox's DBOPL emulator, which needs no floating point once its tables are built
 
 **Input System**
 - GPIO button mapping (red/green buttons)
 - Button combo detection with proper state tracking
 - Strafe combos: Green+Left/Right for strafing
 - USB keyboard support (detected at startup)
+
+**WADs**
+- UMAPINFO and DEHACKED lumps are read; `-merge` for WADs that add floor textures, sprites or wall patches
+- Episodes 5 and 6 (SIGIL, SIGIL II) and No Rest for the Living, after Crispy Doom
 
 **Performance Optimizations**
 
@@ -209,7 +289,7 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 | **Cache-Aligned Tables** | ON | Lookup tables aligned to 32-byte cache lines |
 | **DSP Indexed Loads** | ON | ~1000 `lbux`/`lwx` instructions (`-march=24kec` auto-enables `-mdsp`) |
 | **mobj_t Cache Layout** | ON | Hot fields grouped in first 2 cache lines |
-| **Binary Stripping** | ON | ~700KB vs 1.4MB with debug symbols |
+| **Binary Stripping** | ON | A static binary of about 1 MB |
 
 **Compiler Flags (MIPS 24KEc @ 580MHz, GCC 13.3)**
 ```
@@ -232,21 +312,28 @@ The payload scripts stop background services before launching DOOM to maximize a
 /etc/init.d/pineapd stop
 ```
 
-All services are automatically restored when DOOM exits.
+All services are automatically restored when DOOM exits, and the vibration motor is switched off.
 
 ## Files
 
 ```
-├── build.sh              # Main build script
+├── build.sh              # Build, test, deploy
 ├── install-wads.sh       # WAD installer tool
 ├── screenshot.sh         # Pager screenshot utility
-├── doomgeneric/          # Engine fork (github.com/lmacken/doomgeneric-pager)
+├── CHANGELOG.md          # What changed in each release
 ├── wads/                 # Place your WAD files here
 ├── img/                  # Screenshots
+├── tests/                # Regression suite (tests/run)
+├── tools/                # Build and emulation wrappers, sound and display test tools
+├── perf/                 # Optimization and research notes
 ├── ansible/              # Deathmatch server playbook
+├── build/                # Made by build.sh (not in git)
+│   ├── doomgeneric/      #   the engine fork (github.com/lmacken/doomgeneric-pager)
+│   ├── openwrt-sdk/      #   the compiler
+│   └── pager/            #   the engine built for the Pager
 └── payloads/             # Pager payload directories
     └── user/games/
-        ├── doom/              # Base DOOM (shareware)
+        ├── doom/              # Base DOOM (shareware) and the engine
         ├── doom-deathmatch/   # Multiplayer
         ├── doom2/             # DOOM II
         ├── doom-sigil/        # SIGIL
@@ -259,11 +346,13 @@ All services are automatically restored when DOOM exits.
 - **Kernel module** (`doom_fb.ko`) for bypassing fbtft overhead and direct USB bulk transfers
 - **DMA transfers** for framebuffer writes (CH347 USB-to-SPI bridge currently lacks DMA)
 - **Dirty rectangle tracking** to only update changed screen regions
-- **Vibrate when hit** using the Pager's vibration motor
 - **DOOM theme ringtone** using the piezoelectric buzzer
+- **Boom and MBF map features**, for the many WADs that need them
 
 ## License
 
 - [DOOM source code](https://github.com/id-Software/DOOM): GPL-2.0
 - [doomgeneric](https://github.com/ozkl/doomgeneric): GPL-2.0
+- [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom), which doomgeneric is made from and which more was taken from here (the DEHACKED reader, WAD merging, the OPL music player with DOSBox's DBOPL): GPL-2.0
+- [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) (interpolation, Episodes 5 and 6, No Rest for the Living) and [Woof](https://github.com/fabiangreffrath/woof) (UMAPINFO's table of thing names): GPL-2.0
 - `doom1.wad`: [Shareware](https://doomwiki.org/wiki/DOOM1.WAD) (freely distributable)
