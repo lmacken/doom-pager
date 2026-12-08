@@ -670,6 +670,10 @@ source is on branch `fps-rendering` of doomgeneric-pager (eight commits on top
 of `pager`, see 17.10; `build.sh` still builds `pager`). Native is the
 default build there; `HIRES=0` gives 320x200. The sound and music code of section 16 is not on that branch.
 
+*2026-12-07: all of it, with the sound code and what sections 18 to 20
+describe, is on `pager` since v7.0, and `fps-rendering` is gone. The commit
+list in 17.10 is the branch as it was on 2026-11-27.*
+
 The Pager dropped off USB during the
 first on-device benchmark and was not reachable again that night (the host
 log shows the same USB error twice earlier, with nothing of ours running, so
