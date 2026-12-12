@@ -287,6 +287,35 @@ def music_setups(*expected):
     return check
 
 
+def music_volume(expected):
+    """The game set the music volume to this, of 127, and to nothing else."""
+    def check(run):
+        lines = [l.split() for l in (run.dir / "snd.trace").read_text().splitlines()]
+        got = sorted({int(l[2]) for l in lines if l[1] == "musvol"})
+        if got != [expected]:
+            return [f"music volumes asked for: {got}, expected only {expected}"]
+    return check
+
+
+def audible(*expected, synth):
+    """
+    sndlab -audible: there was something to hear in these stretches (ms)
+    and in no others. In between, the mixer of the game has nothing to do:
+    it lets the stream close and sleeps. And a music synth ran for this
+    many periods of 8 ms in all (-sndlog).
+    """
+    def check(run):
+        got = [tuple(int(v) for v in l.split())
+               for l in (run.dir / "audible.txt").read_text().splitlines()]
+        bad = [] if got == list(expected) else [f"audible: {got}, expected {list(expected)}"]
+        found = [l for l in (run.out + run.err).splitlines() if "music synth ran for" in l]
+        ran = int(found[-1].split("music synth ran for")[1].split()[0]) if found else None
+        if ran != synth:
+            bad.append(f"a music synth ran for {ran} periods, expected {synth}")
+        return bad
+    return check
+
+
 def feature(name, value):
     """The -features file holds this setting."""
     def check(run):
@@ -640,9 +669,10 @@ MUSIC_MENU = [(40, ESC), (46, DOWN), (52, ENTER), (58, UP), (64, ENTER), (70, UP
 case("music-menu", "play",
      "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg " + keys(*MUSIC_MENU),
      tics=140, keyframes=(85, 121), sound=True,
-     check=all_of(music_setups(0, 1, 2, 3, 2, 3, 4, 0, 4), feature("music", 4),
+     check=all_of(music_setups(0, 1, 2, 3, 2, 3, 4, 0, 4), music_volume(120), feature("music", 4),
                   feature("autouse", 1), feature("autosave", 1)),
-     doc="the music setting: none to begin with, each change reaches the sound code and the file")
+     doc="the music setting: none to begin with, each change reaches the sound code and the file; "
+         "the music slider starts at 15")
 case("music-kept", "play", "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg",
      tics=40, sound=True, setup=lambda out: (out / "extras.cfg").write_text("music 3\n"),
      check=music_setups(3), doc="... and a setup that was kept is the one the next start plays")
@@ -757,6 +787,16 @@ for n, (name, what, options) in enumerate(MUSIC_SETUPS, 1):
     sound(f"snd-music-{n}", "mix", f"-music {n}", f"music setup {n}: the same", same_sound=f"snd-lab-{name}")
 sound("snd-setups", "music-setups", "",
       "the setup changed while a song plays: under effects, paused, between songs")
+# No music is no work: whatever the game does with its songs, before a
+# setup was ever on and after one was turned off again, nothing is audible
+# but the scene's two pistol shots and the music from "on" to "off" (2 s on
+# the OPL player, 2 s on the pulse voices), and no synth runs outside those
+# 4 s. And for a song alone with -music 0: nothing audible, no synth.
+sound("snd-off", "music-off", "-sndlog -audible {out}/audible.txt",
+      "music off: nothing runs, before it was on and after it was turned off",
+      check=audible((2000, 2512), (4000, 6000), (11000, 11512), (13000, 15000), synth=500))
+sound("snd-off-e1m1", "music-e1m1", "-music 0 -sndlog -audible {out}/audible.txt",
+      "the E1M1 music with music off: nothing to hear and no synth", check=audible(synth=0))
 
 # ---- ext: other IWADs, hashes only ----
 
