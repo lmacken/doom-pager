@@ -2173,6 +2173,7 @@ modes we have been testing".
   These are the four of the lab's music round (18.10), each with
   `-musduck 25`, which is how the DOOM Snd payloads played music in the
   game. An option given on the command line stays as given in every setup.
+  (Since 21.6 there are seven, and OPL and OPL FUZZ are 6 and 7.)
 - The payloads no longer pass `-nomusic`: with it there is no music module
   for the setting to switch.
 
@@ -2367,6 +2368,177 @@ doom-no-pf-both-lto         2236      0  14920     685K
 2. [RP2040 Doom](https://kilograham.github.io/rp2040-doom/) - Embedded rendering optimizations
 3. [MIPS 24K Programmer's Guide](https://s3-eu-west-1.amazonaws.com/downloads-mips/documents/MD00355-2B-24KPRG-PRG-04.63.pdf)
 4. [Game Engine Black Book: DOOM](https://fabiensanglard.net/gebbdoom/)
+
+### 21.6 MIDI on the pulse voices; three drum kits (2026-12-11)
+
+After an evening with the setting on the Pager: "pulse sounds pretty good,
+adding drums makes it a bit crunchy but the other settings are really
+nasty", and then "let's teach the pulse voices to play MIDI as well, then
+we can also teest different drum effects/notes".
+
+**Why MIDI.** The pulse voices read MUS scores and nothing else. DOOM,
+DOOM II, TNT, Plutonia and the Master Levels have MUS music; SIGIL and
+SIGIL II bring 11 MIDI files each (format 1, 9 to 19 tracks, 120 ticks to
+the quarter note, one tempo, status bytes left out where they repeat,
+controllers 0, 1, 7, 10, 11, 32 and 55, pitch wheels on up to 6 channels).
+So the one setup that was liked, and the one with drums, played nothing
+in Episodes 5 and 6.
+
+**The reader** is in `i_pagersound.c` and reads the song's copy of the
+lump where it lies: no file, no conversion. `MidiScan` notes where the
+tracks are when the game registers the song; each track then has a
+pointer, the ticks until its next event and its running status, and the
+track that is due plays its event into the same voices as a MUS score.
+
+- Formats 0 and 1; of format 2 the first track. A file that counts time in
+  frames of film (SMPTE) is not played.
+- Notes on and off (a note of no velocity is a release), volume and
+  expression (controllers 7 and 11, multiplied), all sound and all notes
+  off (120, 123), reset (121), the pitch wheel with its range (RPN 0, up
+  to 24 semitones; a maker's own parameter, 98 and 99, deselects it), and
+  the tempo. MIDI's drums are on channel 9, the synth's on 15: the two
+  change places.
+- Everything else is skipped by its length: system exclusive messages,
+  texts, program changes (every instrument is a square wave), pressure,
+  the sustain pedal.
+- A WAD can hold anything. Every read is checked against the end of its
+  track, a track that cannot be read further is at its end, and a looping
+  file that lasts less than a tenth of a second is played once, since the
+  mixer would otherwise never get out of it.
+
+**Checked, under emulation.**
+
+- E1M1's song turned into a MIDI file event for event (`tests/musmidi.py`:
+  70 ticks to the quarter note at MIDI's default tempo are MUS's 140 ticks
+  a second) comes out as the very samples of the MUS score, in the scene
+  `mix`, with the drums that share the voices and with a kit. So does a
+  file with everything a sequencer adds: running status, the second half
+  at twice the tempo with its times doubled, the wheel set to 12 semitones
+  and its events scaled to that, volume as expression on every other
+  channel, releases as notes of no velocity, system exclusive messages,
+  texts, program changes, pressure, controllers that mean nothing here.
+- The same song as a track for each channel: the same samples on two
+  voices. With the drums that share three voices it differs, and has to:
+  what falls on the same tick is played track by track, not in the order
+  of the score (740 of 5,815 events change places), and where voices are
+  taken from each other the order can be heard. It is the very file of a
+  one-track MIDI written in that order.
+- Notes bent by up to 12 semitones are the samples of the notes they
+  become, bent by what is left over.
+- Damaged files: 150 in the suite (`snd-midi-damaged`: cut short, lengths
+  that lie, bytes at random, a file one tick long, the slowest and the
+  fastest tempo), and by hand 2,100 more (three seeds of 700) in each of
+  the five pulse setups on a build with the address and undefined
+  behaviour sanitizers: no report, no hang, no leak.
+- That build of `sndlab` (`tools/build-sndlab.sh asan`, this machine's
+  compiler) writes byte for byte the files of the Pager build, for all 33
+  sound cases in which the OPL player has no part. The suite now runs them
+  on both with `--asan`.
+- Ten seconds of SIGIL's and SIGIL II's first songs: something to hear
+  from the first period to the last (`snd-sigil`, `snd-sigil2`).
+- With music off a MIDI song is as much nothing as a MUS score: no synth
+  runs (`snd-off-midi`).
+- Cost, instructions per second of audio in the scene `mix`, setup 1: the
+  MUS score 5,900,431 (5,898,290 before: +0.04 % for one more voice slot
+  to look at), the same song as a five-track MIDI file 5,895,859.
+
+**What two voices make of SIGIL.** Not measured in the engine: a script
+that replays each file's notes against the synth's rule (a free voice,
+else the oldest), drums left out, the first minute.
+
+| | notes a second | cut short by a newer note | of the written note time, sounds |
+|---|---|---|---|
+| E1M1 (MUS) | 15.9 | 42 % | 73 % |
+| E1M2 (MUS) | 1.9 | 8 % | 64 % |
+| intermission (MUS) | 13.2 | 45 % | 69 % |
+| SIGIL `D_E3M1` | 19.0 | 27 % | 36 % |
+| SIGIL `D_E3M2` | 25.7 | 50 % | 17 % |
+| SIGIL `D_E3M5` | 6.8 | 37 % | 33 % |
+| SIGIL `D_E3M9` | 15.5 | 40 % | 19 % |
+| SIGIL `D_INTER` | 21.3 | 70 % | 26 % |
+| SIGIL II `D_E6M1` | 23.4 | 79 % | 42 % |
+| SIGIL II `D_E6M3` | 11.5 | 51 % | 43 % |
+
+(SIGIL's as they are in `wads/sigil.wad`, the file whose levels are E3M1
+to E3M9.)
+
+DOOM's songs were written for a card with a handful of voices and keep
+about two thirds of themselves on two. SIGIL's are written for a band (6
+to 11 channels with notes) and keep a fifth to two fifths. They play; how
+much of the song is left in what plays is for ears, and if it is too
+little the next thing to try is choosing which channels get the voices,
+not more voices (two were set by ear: "2 beats 4 on the buzzer", as the
+code has it).
+
+**The drum kits.** What "a bit crunchy" was about, as far as the code
+says: in PULSE+DRUMS a drum is noise at the full level of a note's attack
+(a held note falls to 55 % of that), flat for 22 to 70 ms, on one of
+three voices that it takes from the tune, and a hi-hat is the same burst
+as anything else. By the buzzer model E1M1's drums alone are at -47.3
+LUFS and its tune alone on two voices at -49.4: the drums are louder
+than the music.
+
+`-musdrums 2` to `4` are kits on a voice of their own, a ninth slot that
+the tune cannot take and that takes nothing from the tune. One drum at a
+time; a new one cuts the last one off unless that is a heavier one still
+sounding (kick over snare over tom over cymbal over tick). Each fades in a
+straight line to nothing over its length.
+
+| | kick (35, 36) | snare (37-40) | toms | cymbals, open hi-hat | the rest (closed hi-hat) |
+|---|---|---|---|---|---|
+| 1, PULSE+DRUMS | noise, dull, 45 ms, 100 % | 38 and 40: noise, 70 ms, 100 % | odd notes 41-50: noise, 60 ms, 100 % | as the rest | noise, 22 ms, 100 % |
+| 2, SOFT DRUMS | noise, dull, 40 ms, 100 % | noise, 60 ms, 85 % | noise, 50 ms, 80 % | noise, 45 ms, 30 % | noise, 12 ms, 30 % |
+| 3, BLIP DRUMS | a tone falling from 1400 to 350 Hz, 45 ms, 100 % | noise, 45 ms, 85 % | a tone falling from 1000 to 550 Hz (the floor tom; up to twice that for the high tom), 60 ms, 65 % | noise, 30 ms, 25 % | noise, 8 ms, 25 % |
+| 4, KICK+SNARE | as 2 | as 2 | as 2 | none | none |
+
+(Kit 1 is flat; the levels of 2 to 4 are where each drum starts.) The
+falling kick starts with its third harmonic on the buzzer's resonance,
+4.2 kHz.
+
+Predicted by `tools/buzzer-model.sh` for 20 s of E1M1, music slider at 15
+(a model, not a measurement):
+
+| LUFS | the song | its drums alone |
+|---|---|---|
+| PULSE | -49.4 | |
+| PULSE+DRUMS | -48.1 | -47.3 |
+| SOFT DRUMS | -49.1 | -54.1 |
+| BLIP DRUMS | -49.2 | -55.8 |
+| KICK+SNARE | -49.1 | -54.4 |
+
+So the new kits sit 5 to 6 dB under the tune where the first kit sat 2 dB
+over it. Whether that is drums or too little to notice is the question
+for the Pager. In the scene `mix` they cost 0.1 to 0.3 % more instructions
+than PULSE.
+
+**The setting** has seven setups now, the pulse ones next to each other:
+
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| OFF | PULSE | PULSE+DRUMS | SOFT DRUMS | BLIP DRUMS | KICK+SNARE | OPL | OPL FUZZ |
+
+OPL and OPL FUZZ were 3 and 4. An `extras.cfg` written by the engine of
+21.1 with one of those now means a drum kit. The scenes `music-setups` and
+`music-off`, rewritten to the new numbers, render the files they rendered
+before.
+
+The reader and the kits are 8,416 bytes of the binary (1,001,680 to
+1,010,096).
+
+**Not checked.** None of this has been heard on the buzzer: which kit, if
+any, and what SIGIL's songs are like on two voices. Whether OPL and OPL
+FUZZ stay on the page ("really nasty") is not decided. Not read at all:
+MIDI files in a RIFF wrapper, and time in frames of film.
+
+**Found on the way, and not of this change.** `tests/run --full --asan`
+(687 runs) fails four twins, all SIGIL II with the camera at every thing:
+on E6M2 and its copy as E1M2 the sanitizer reports reads past the end of a
+block in `R_DrawMaskedColumn` and `R_DrawColumn`, further than the slack
+of 20.3 covers, and on E6M4 and E1M4 uses of a thing that has been removed
+in `A_FaceTarget`, `P_SpawnMissile` and `A_Chase`, the kind of 20.3's
+known two. The engine as it was before this section (`e2ab1f8`), built the
+same way, reports the same; the Pager build passes all four. Not looked
+into further.
 
 ---
 

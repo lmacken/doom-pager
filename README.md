@@ -135,16 +135,21 @@ External USB keyboards work alongside the Pager's built-in buttons. **Plug in yo
 | Crosshair | Off, on, or "target": red while a shot would hit | Off |
 | Vibration | The motor runs when you are hurt, longer for more damage. "All" adds your own shots and pickups | All |
 | D-pad lights | Dark while playing, a red flash when you are hurt | On |
-| Music | Experimental: DOOM's music on the buzzer, in one of four setups (below). The song that is playing starts again in the one you pick | Off |
+| Music | Experimental: DOOM's music on the buzzer, in one of seven setups (below). The song that is playing starts again in the one you pick | Off |
 
-The buzzer has no bass, and most of a song is bass, so none of the four sounds like DOOM on a sound card. Try them and keep the one you like, or none:
+The buzzer has no bass, and most of a song is bass, so none of them sounds like DOOM on a sound card. Try them and keep the one you like, or none:
 
 | Music | What plays |
 |-------|------------|
 | Pulse | The score on two square-wave voices, two octaves up, where the buzzer is loud. The clearest |
-| Pulse+Drums | Three voices, and bursts of noise for the drums |
+| Pulse+Drums | Three voices, and bursts of noise for the drums, which take one of the voices while they sound |
+| Soft Drums | The two voices of Pulse, and drums on a voice of their own: noise that fades, quieter, the hi-hats short |
+| Blip Drums | The same with a kick and toms that are falling tones |
+| Kick+Snare | Soft Drums without the hi-hats and cymbals |
 | OPL | The Sound Blaster's FM chip in software, as DOOM played it in 1993, with the bass filtered out before it can distort |
 | OPL Fuzz | The same with the bass left in: it comes out as fuzz |
+
+All of them play the MIDI music that WADs such as SIGIL and SIGIL II bring, as well as DOOM's own scores. A song written for a whole band has more to say than two voices can: the newest notes win.
 
 The music slider (Options → Sound Volume) starts at the top, because the buzzer is quiet; the effects slider starts in the middle, as in DOOM.
 
@@ -160,7 +165,7 @@ The engine starts with the display settings that looked best on the Pager. To ch
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
 | `-nointerp` | No motion between game tics |
-| `-music <0..4>` | The music setup a first start begins with: 0 none (default), 1 Pulse, 2 Pulse+Drums, 3 OPL, 4 OPL Fuzz |
+| `-music <0..7>` | The music setup a first start begins with: 0 none (default), 1 Pulse, 2 Pulse+Drums, 3 Soft Drums, 4 Blip Drums, 5 Kick+Snare, 6 OPL, 7 OPL Fuzz |
 | `-nomusic` | No music at all: the Music setting of the Pager extras then does nothing |
 | `-gamevol N` | Both volume sliders at the start (otherwise effects 8, music 15, of 15) |
 | `-nosound` | No sound at all |
@@ -229,7 +234,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 113 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 333, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 134 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 354, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 ## Screenshots
 

@@ -21,7 +21,7 @@ The game at the panel's own resolution, with sound, a HUD, a page of extras for 
 The game has sound, through the Pager's piezo buzzer. It needs firmware 2.1.0; where the device is missing the game is silent, as before.
 
 - **Effects.** DOOM's own samples, up to 16 at once. Next to nothing comes out of the buzzer below 1 kHz, so the samples are driven into a clipper, which turns their thumps into harmonics the buzzer does reproduce. The WAD's PC speaker versions of the effects can be played instead or on top (`-sndpc 1|2`).
-- **Music, as an experiment.** The buzzer has no bass, and most of a song is bass, so there is no music unless the player turns it on: the Pager extras page has a Music setting with four setups, and the song that is playing starts again in the one that is picked. Pulse is the score on two square-wave voices, two octaves up, where the buzzer is loud; Pulse+Drums has three voices and noise for the drums; OPL is the Sound Blaster rendition, Chocolate Doom's player on an emulated OPL2 chip, with the bass filtered out before it can distort; OPL Fuzz leaves the bass in. In all four the music steps back to a quarter while effects sound. `-music <0..4>` sets what a first start begins with. The music slider starts at 15 of 15, the effects slider at 8. While music is off nothing of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
+- **Music, as an experiment.** The buzzer has no bass, and most of a song is bass, so there is no music unless the player turns it on: the Pager extras page has a Music setting with seven setups, and the song that is playing starts again in the one that is picked. Pulse is the score on two square-wave voices, two octaves up, where the buzzer is loud; Pulse+Drums has three voices and bursts of noise for the drums, which take one of the voices; Soft Drums, Blip Drums and Kick+Snare are the two voices with a drum kit on a voice of its own (noise that fades; a kick and toms of falling tones; no hi-hats or cymbals); OPL is the Sound Blaster rendition, Chocolate Doom's player on an emulated OPL2 chip, with the bass filtered out before it can distort; OPL Fuzz leaves the bass in. In all of them the music steps back to a quarter while effects sound. `-music <0..7>` sets what a first start begins with. The pulse voices play MIDI files as well as DOOM's MUS scores, so SIGIL and SIGIL II have their music in every setup. The music slider starts at 15 of 15, the effects slider at 8. While music is off nothing of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
 - `-gamevol N` sets both volume sliders at the start. `-nosound`, `-nosfx` and `-nomusic` are DOOM's usual switches. `NO_PAGER_SOUND=1` on the make line builds without sound.
 
 ### Pager extras
@@ -37,7 +37,7 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 | Crosshair (`-crosshair`) | Off, on, or "target": red while a shot would hit | off |
 | Vibration (`-vibrate`) | The motor runs when the player is hurt, longer for more damage. "All" adds the player's own shots and pickups | all |
 | D-pad lights (`-leds`) | Dark while playing, a red flash when hurt | on |
-| Music (`-music`) | None, Pulse, Pulse+Drums, OPL or OPL Fuzz: see Sound | none |
+| Music (`-music`) | None, Pulse, Pulse+Drums, Soft Drums, Blip Drums, Kick+Snare, OPL or OPL Fuzz: see Sound | none |
 
 ### WADs
 
@@ -81,13 +81,13 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 
 - Measured on the Pager (firmware 2.1.0, DEMO3): 25 frames a second at either resolution, the push to the panel being the limit. The work for a frame is 11.2 ms at native resolution and 8.5 ms at 320×200; without the frame cap, 85 and 95 frames a second.
 - The column and span drawers keep their tables in registers: 3 to 4 % fewer instructions a frame, counted under emulation.
-- The binary is 1002 KB (v6.0: 724 KB). Of the difference, the DEHACKED reader is 42 KB, and UMAPINFO with the add-ons' rules 24 KB.
+- The binary is 1010 KB (v6.0: 724 KB). Of the difference, the DEHACKED reader is 42 KB, and UMAPINFO with the add-ons' rules 24 KB.
 
 ### Build and tests
 
 - `tools/pager-make` runs the engine's Makefile with the SDK's compiler inside a rootless podman image, also on an aarch64 host, and `tools/pager-emu` runs a MIPS binary under qemu-user.
 - The Makefile rebuilds when the configuration or a header changes. `HOST=1` builds for the machine at hand, for sanitizers; `DEHACKED=0` and `NO_PAGER_SOUND=1` leave those parts out.
-- **A regression suite**, `tests/run`: 333 cases that play the engine under emulation. Demos, every display option, scripted play, saving, the menus, every map of the eight WAD sets, the add-ons from map to map, UMAPINFO and DEHACKED lumps, the sound module. Each case is compared with recorded checksums of the game and of its frames, and a frame that costs 2 % more instructions fails. `tests/README.md` has the rest.
+- **A regression suite**, `tests/run`: 354 cases that play the engine under emulation. Demos, every display option, scripted play, saving, the menus, every map of the eight WAD sets, the add-ons from map to map, UMAPINFO and DEHACKED lumps, the sound module. Each case is compared with recorded checksums of the game and of its frames, and a frame that costs 2 % more instructions fails. `tests/README.md` has the rest.
 - A headless backend in the engine, which the suite runs.
 - `perf/OPTIMIZATION_RESEARCH.md`, sections 12 to 20: what was measured and decided along the way.
 
