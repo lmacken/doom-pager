@@ -1,0 +1,38 @@
+# the music setup changed while a game goes on: what the "Pager extras" page
+# does to the music module (musicmode: 0 none, 1-4 the setups of
+# i_pagersound.c). Every setup from silence and from every other kind,
+# under effects, while paused, with no song on, across a change of song,
+# and with the volume at nothing.
+0     musvol 64
+0     musicmode 0
+0     music D_E1M1 1
+500   sfx 0 pistol 64
+1000  musicmode 1
+1800  sfx 0 pistol 64
+2500  musicmode 2
+3300  sfx 1 shotgn 64
+4000  musicmode 3
+4800  sfx 0 pistol 64
+5500  musicmode 4
+6300  sfx 1 shotgn 64
+7000  musicmode 0
+7500  sfx 0 pistol 64
+8000  musicmode 3
+8500  pause
+8800  musicmode 1
+9200  resume
+9800  pause
+10000 musicmode 4
+10400 resume
+11000 musstop
+11200 musicmode 2
+11500 music D_E1M2 1
+12500 musicmode 0
+12700 music D_INTER 1
+13000 musicmode 3
+14000 musvol 0
+14300 musicmode 1
+14600 musvol 64
+15500 musstop
+15700 musicmode 4
+16000 end

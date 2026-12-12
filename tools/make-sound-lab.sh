@@ -48,6 +48,10 @@ CORE="-gamevol 15 -sndrate 22050 -sndpc 1 -sndpcgain 200"
 # clipper: as loud as -musdrive 800 was, with 7% of samples clipped, not 51%
 OPLC="-mussynth opl -mustranspose 0 -mushpf 1000 -musdrive 600 -musos 1"
 PULSE="-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 0"
+# (The game itself plays no music unless one of its setups is chosen, with
+# -music or on its "Pager extras" page. The DOOM Snd payloads choose the
+# one of their synth, and the options above stay as given in it. sndlab,
+# which the lab's rounds play through, goes by the options alone.)
 # Where the boost sits: under the resonance, between, on it
 T_FULL="-sndres 2700 -sndboost 12"
 T_MID="-sndres 3400 -sndboost 12"
@@ -309,7 +313,7 @@ VARIANTS="
 1|-nomusic $T_MID $CORE|FX Middle|Effects only, tone in between
 2|-nomusic $T_LOUD $CORE|FX Loud|Effects only, loudest and shrillest
 3|-nomusic -sndpc 0 $T_MID $CORE|FX Digital|Effects only, DOOM's own samples
-4|$T_MID $CORE -musduck 25 $PULSE|Music|Square-wave music, tone in between
+4|$T_MID $CORE -music 1 -musduck 25 $PULSE|Music|Square-wave music, tone in between
 5|PICKS|Picks|What you picked in the Sound Lab
 "
 
@@ -328,8 +332,14 @@ if [ \"\$ver\" != $LABVER ] || [ -z \"\$FLAGS\" ]; then
     LOG yellow \"first. Using its starting point.\"
     FLAGS=\"-musduck 25 $BASE0\"
 fi
-# \"no music\" in the lab is music at zero level; in the game, leave it out
-case \" \$FLAGS \" in *\" -musgain 0 \"*) FLAGS=\"-nomusic \$FLAGS\" ;; esac"
+# \"no music\" in the lab is music at zero level; in the game, leave it out.
+# Otherwise choose the game's setup of the picked synth: the picked options
+# stay as given in it
+case \" \$FLAGS \" in
+    *\" -musgain 0 \"*) FLAGS=\"-nomusic \$FLAGS\" ;;
+    *\" -mussynth opl \"*) FLAGS=\"-music 3 \$FLAGS\" ;;
+    *) FLAGS=\"-music 1 \$FLAGS\" ;;
+esac"
         shown="(from doom-sound-lab/best.flags)"
     else
         setflags="FLAGS=\"$flags\""

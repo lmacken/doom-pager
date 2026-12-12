@@ -12,6 +12,10 @@ own start. --from/--tics cut a window out of it. Effects already playing when
 the window opens are left out. The trace names music by lump length; --wad
 lets this look the lump up (--music overrides it, --no-music leaves music out).
 --busiest N only prints the N-second windows with the most going on.
+
+The trace also has each change of the music setup ("musicmode", the Pager
+extras). Those are left out: a scene is what the game asked for, to be played
+in whatever setup sndlab is given.
 """
 import argparse
 import struct

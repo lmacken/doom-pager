@@ -12,7 +12,7 @@
  *
  * Usage:
  *   sndlab -wad WAD -script FILE [-from MS] [-len MS] [-wav FILE]
- *          [-gamevol N] [-stats FILE]
+ *          [-gamevol N] [-music N] [-stats FILE]
  *          [sound options of the game: -sndfx, -mussynth ...]
  *   sndlab -tone HZ MS [-square] [-level PCT] [-sndrate HZ] [-wav FILE]
  *   sndlab -beeps HZ COUNT MS [-square] [-level PCT] [-sndrate HZ] [-wav FILE]
@@ -24,6 +24,8 @@
  *   0    musvol 100            music volume, 0-127 (default 100)
  *   3000 pause | resume | musstop   what the game does to music when it is
  *                              paused, resumed, and at the end of a level
+ *   4000 musicmode 3           change the music setup, as the game's "Pager
+ *                              extras" page does: 0 none, 1-4 as -music
  *   250  sfx 0 pistol 120      start an effect: channel, name, volume 0-127
  *   400  vol 0 60              change a channel's volume
  *   900  stop 0                cut a channel off
@@ -32,6 +34,11 @@
  *
  * -gamevol N plays the scene as if the game's volume sliders (effects and
  * music) stood at N of 15. Scenes are recorded at the game's default, 8.
+ *
+ * -music N starts in the game's music setup N (its option of the same
+ * name: 0 is no music, 1-4 the setups of i_pagersound.c). Without it the
+ * music is what the -mus options say, pulse voices by default, which the
+ * game itself never plays unasked: its default is -music 0.
  *
  * -tone, -beeps, -steps and -silence bypass the module and write straight
  * to the buzzer: test signals for finding out what the buzzer itself does,
@@ -463,7 +470,8 @@ static void Stats(double wall, cpu_t before)
 
 /* ---- scenes ------------------------------------------------------------------------- */
 
-enum { EV_SFX, EV_VOL, EV_STOP, EV_MUSIC, EV_MUSVOL, EV_MUSSTOP, EV_PAUSE, EV_RESUME, EV_END };
+enum { EV_SFX, EV_VOL, EV_STOP, EV_MUSIC, EV_MUSVOL, EV_MUSSTOP, EV_PAUSE, EV_RESUME,
+       EV_MUSICMODE, EV_END };
 
 typedef struct {
     int ms, type, chan, value;
@@ -551,6 +559,10 @@ static void LoadScript(const char *path)
         {
             e->type = EV_RESUME;
         }
+        else if (!strcmp(type, "musicmode") && sscanf(line + n, "%d", &a) == 1)
+        {
+            e->type = EV_MUSICMODE; e->value = a;
+        }
         else if (!strcmp(type, "end"))
         {
             e->type = EV_END;
@@ -621,6 +633,9 @@ static void Apply(const event_t *e)
         case EV_RESUME:
             pager_music_module.ResumeMusic();
             break;
+        case EV_MUSICMODE:
+            I_PagerSound_SetMusic(e->value);
+            break;
     }
 }
 
@@ -661,6 +676,9 @@ static int RunScene(void)
         return 1;
     }
     pager_music_module.Init();
+    /* as the game: the setup is chosen once the module is up */
+    if (ArgStr("-music", 1, NULL) != NULL)
+        I_PagerSound_SetMusic(ArgNum("-music", 1, 0));
     pager_music_module.SetMusicVolume(100);
 
     cpu0 = CpuNow();
@@ -669,7 +687,8 @@ static int RunScene(void)
     /* Before the window: music still starts (from its beginning), effects
        that would already be over do not. */
     for (; next < num_events && events[next].ms < from; next++)
-        if (events[next].type == EV_MUSIC || events[next].type == EV_MUSVOL)
+        if (events[next].type == EV_MUSIC || events[next].type == EV_MUSVOL
+            || events[next].type == EV_MUSICMODE)
             Apply(&events[next]);
 
     if (wav != NULL)
