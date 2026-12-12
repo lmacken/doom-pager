@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Which engine, which SDK
         id: engine
@@ -46,7 +46,7 @@ jobs:
           echo "sdk=$(basename "$sdk" .tar.zst)" >> "$GITHUB_OUTPUT"
 
       - name: Check out the engine (doomgeneric-pager ${{ steps.engine.outputs.rev }})
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: lmacken/doomgeneric-pager
           ref: ${{ steps.engine.outputs.rev }}
@@ -54,14 +54,14 @@ jobs:
           persist-credentials: false
 
       - name: Cache the OpenWrt SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/openwrt-sdk
           key: ${{ steps.engine.outputs.sdk }}
 
       - name: Cache the podman images
         id: images
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/images.tar
           key: podman-images-${{ hashFiles('tools/setup.sh', 'tests/emu/Containerfile') }}
@@ -106,7 +106,7 @@ jobs:
 
       - name: Keep what the failed cases left
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-output
           path: build/failed/
