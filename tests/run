@@ -137,13 +137,19 @@ def main():
             for w in H.warnings_in(H.WORK / f"build-{name}.log", OWN_SOURCES):
                 print(f"WARN  build-{name}: {w}")
         for what, err in (("plugin", H.build_plugin() if any(c.perf for c in chosen) else None),
-                          ("sndlab", H.build_sndlab() if any(c.program == "sndlab" for c in chosen) else None)):
+                          ("sndlab", H.build_sndlab() if any(c.program == "sndlab" and c.build not in H.NATIVE
+                                                             for c in chosen) else None),
+                          ("sndlab-asan", H.build_sndlab("asan") if any(c.program == "sndlab" and c.build in H.NATIVE
+                                                                        for c in chosen) else None)):
             if err:
                 print(f"FAIL  build-{what}:\n{err}")
                 return 1
     for c in chosen:
         if c.program == "doom" and not H.binary(c.build).exists():
             print(f"tests/run: {H.BUILDS[c.build][0]} is not built", file=sys.stderr)
+            return 2
+        if c.program == "sndlab" and not H.sndlab(c.build).exists():
+            print(f"tests/run: {H.sndlab(c.build).name} is not built", file=sys.stderr)
             return 2
     H.make_wads(chosen, catalogue.WAD_RECIPES)
     built = time.time() - started
@@ -178,7 +184,7 @@ def main():
             print(f"        output in {run.dir.relative_to(H.ROOT)}/")
         for k, v in run.metrics.items():
             metrics[f"{c.name}.{k}"] = v
-        if c.program == "sndlab" and "seconds" in run.stats:
+        if c.program == "sndlab" and c.golden and "seconds" in run.stats:
             metrics[f"{c.name}.seconds"] = run.stats["seconds"]
     if whole:
         for k, v in H.elf_sizes(H.WORK / "bin" / H.BUILDS["dev"][0]).items():

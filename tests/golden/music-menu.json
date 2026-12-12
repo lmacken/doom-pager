@@ -1,17 +1,17 @@
 {
- "definition": "hl doom1 -warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg -keys 40:27,46:175,52:13,58:173,64:13,70:173,76:174,82:174,88:174,94:172,100:13,106:174,112:174,118:172,124:27 end=frames tics=140 hash=35",
- "end_tic": 140,
+ "definition": "hl doom1 -warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg -keys 40:27,46:175,52:13,58:173,64:13,70:173,76:174,82:174,88:174,94:172,100:13,106:174,112:174,118:174,124:174,130:174,136:172,142:27 end=frames tics=160 hash=35",
+ "end_tic": 160,
  "hash": [
   "35 4fdbd569a1bbd5ac bab783966afcbcba",
   "70 c1c9af386c8b67b5 0f76eea4fc449083",
-  "105 a8eee4f1bb52a03b 8bd0cf100eb12bef",
-  "140 2db1aae07a27074e ff7c0fa4249e5b36"
+  "105 a8eee4f1bb52a03b 5f21ed79fdaa41d0",
+  "140 a2ad104eb58db8d7 ae1acecac5902f36"
  ],
  "stats": {
-  "frames": 177,
-  "tics": 140,
+  "frames": 196,
+  "tics": 160,
   "same_tic": 43,
-  "skipped_tics": 6,
+  "skipped_tics": 7,
   "visplanes": 27,
   "visplanes_limit": 1024,
   "drawsegs": 46,
@@ -25,6 +25,7 @@
  },
  "frames": {
   "00085": "13a0714714d85584de827d924de44a352e9a816877cd1629dbd5dda9e7eb720d",
-  "00121": "1aea001f90080b8574e0c3f30f80743ba1b33e353bf105d1e361257a675378a0"
+  "00109": "d7d2ede4fda351b04b3236e666f7a868be18fe84ccb6b21f750e904ef51688de",
+  "00139": "1aea001f90080b8574e0c3f30f80743ba1b33e353bf105d1e361257a675378a0"
  }
 }

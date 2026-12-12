@@ -31,6 +31,13 @@ class Wad:
         with open(path, "wb") as f:
             f.write(self.data)
 
+    def lump(self, name):
+        """A lump's bytes: the last of that name, which is the one a game finds."""
+        for n, off, size in reversed(self.lumps):
+            if n == name:
+                return bytes(self.data[off:off + size])
+        raise KeyError(name)
+
     def add_lump(self, name, data):
         """One more lump, after all the others."""
         _, count, diroff = struct.unpack_from("<4sii", self.data, 0)

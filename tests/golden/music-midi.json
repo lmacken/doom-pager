@@ -1,0 +1,25 @@
+{
+ "definition": "hl midi -warp 1 1 -music 4 -sndtrace {out}/snd.trace end=frames tics=70 hash=35",
+ "end_tic": 70,
+ "hash": [
+  "35 4fdbd569a1bbd5ac bab783966afcbcba",
+  "70 e665549f679a5305 34269faf0cc4bdc3"
+ ],
+ "stats": {
+  "frames": 108,
+  "tics": 70,
+  "same_tic": 43,
+  "skipped_tics": 5,
+  "visplanes": 27,
+  "visplanes_limit": 1024,
+  "drawsegs": 46,
+  "drawsegs_limit": 4096,
+  "vissprites": 10,
+  "vissprites_limit": 512,
+  "openings_left": 60371,
+  "things": 92,
+  "zone_free": 7626188,
+  "zone_free_limit": 8388608
+ },
+ "frames": {}
+}

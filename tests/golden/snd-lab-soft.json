@@ -1,0 +1,11 @@
+{
+ "definition": "hl doom1 -script {root}/tools/sound-scenes/mix.txt -musduck 25 -mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 2 end=quit tics=0 hash=0",
+ "end_tic": 0,
+ "hash": [
+  "646fd7ba38755cd14efbabd05484f705c2bd3b7a8b388c588f258ccd4547710e"
+ ],
+ "stats": {
+  "seconds": 12.0
+ },
+ "frames": {}
+}

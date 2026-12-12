@@ -43,6 +43,9 @@ EXTRA_WADS = {
     "doom2": ROOT / "wads/doom2.wad",
     "tnt": ROOT / "wads/tnt.wad",
     "plutonia": ROOT / "wads/plutonia.wad",
+    # (for sndlab, which only looks lumps up: the music of a PWAD)
+    "sigil": ROOT / "wads/sigil.wad",
+    "sigil2": ROOT / "wads/sigil2.wad",
 }
 
 # name -> (binary in build/test/bin, make arguments, what it is)
@@ -115,6 +118,7 @@ class Case:
     timeout: int = 300
     program: str = "doom"       # or "sndlab"
     golden: bool = True         # has references of its own (the --asan twins have not)
+    twin: bool = False          # sndlab: with --asan, also on the sanitizer build
     needs: tuple = ()           # other files, from the repository's top; skipped without them
 
 
@@ -223,8 +227,12 @@ def build_plugin():
     return r.stdout if r.returncode != 0 else None
 
 
-def build_sndlab():
-    r = sh([str(ROOT / "tools/build-sndlab.sh")])
+def sndlab(build):
+    return ROOT / "build/sndlab" / ("sndlab-asan" if build in NATIVE else "sndlab")
+
+
+def build_sndlab(build="hl"):
+    r = sh([str(ROOT / "tools/build-sndlab.sh"), "asan" if build in NATIVE else "pager"])
     return r.stdout if r.returncode != 0 else None
 
 
@@ -277,7 +285,11 @@ def make_wads(cases, recipes):
 def command(case, out, recipes):
     fmt = {"out": str(out), "root": str(ROOT)}
     argv = ["timeout", "-s", "KILL", str(case.timeout)]
-    if case.build in NATIVE and case.program == "doom":
+    if case.build in NATIVE and case.program == "sndlab":
+        # (the sound code gives back what it takes: leaks count here)
+        argv += ["env", "ASAN_OPTIONS=detect_leaks=1:halt_on_error=0",
+                 "UBSAN_OPTIONS=print_summary=1:halt_on_error=0"]
+    elif case.build in NATIVE:
         # (leaks: the game never frees what it holds when it exits)
         argv += ["env", "ASAN_OPTIONS=detect_leaks=0:halt_on_error=0"]
         argv += [f"{k}={v.format(**fmt)}" for k, v in case.env.items()]
@@ -290,7 +302,7 @@ def command(case, out, recipes):
                  + (",cache=1" if case.perf == "cache" else "")]
     args = shlex.split(case.args.format(**fmt))
     if case.program == "sndlab":
-        return argv + [str(ROOT / "build/sndlab/sndlab"), "-wad", str(wad_path(case, recipes)),
+        return argv + [str(sndlab(case.build)), "-wad", str(wad_path(case, recipes)),
                        "-wav", f"{out}/out.wav"] + args
     argv += [str(binary(case.build)), "-iwad", str(wad_path(case, recipes))]
     argv += args
@@ -386,12 +398,7 @@ def read_game(run):
     if m:
         run.end_tic, run.frames = int(m.group(1)), int(m.group(2))
     timed = re.search(r"timed (\d+) gametics", run.err)
-    # SUMMARY: AddressSanitizer: heap-use-after-free /path/p_user.c:195 in P_DeathThink
-    for kind, rest in re.findall(r"^SUMMARY: \w+Sanitizer: (\S+) (.*)$", run.err, re.M):
-        where, _, function = rest.rpartition(" in ")
-        finding = (kind, function or rest, where.replace(str(ENGINE) + "/", ""))
-        if finding not in run.findings:
-            run.findings.append(finding)
+    read_findings(run)
     if run.rc == 137:
         run.ending, run.error = "timeout", f"still running after {case.timeout} s"
     elif "headless: done at tic" in run.out:
@@ -419,8 +426,18 @@ def last_words(err):
     return lines[-1][-300:] if lines else ""
 
 
+def read_findings(run):
+    # SUMMARY: AddressSanitizer: heap-use-after-free /path/p_user.c:195 in P_DeathThink
+    for kind, rest in re.findall(r"^SUMMARY: \w+Sanitizer: (\S+) (.*)$", run.err, re.M):
+        where, _, function = rest.rpartition(" in ")
+        finding = (kind, function or rest, where.replace(str(ENGINE) + "/", ""))
+        if finding not in run.findings:
+            run.findings.append(finding)
+
+
 def read_sndlab(run):
     wav = run.dir / "out.wav"
+    read_findings(run)
     if run.rc == 137:
         run.ending, run.error = "timeout", f"still running after {run.case.timeout} s"
     elif run.rc != 0 or not wav.exists():
@@ -728,6 +745,14 @@ def asan_twin(case):
     It has no references of its own: the game has to go, and look, exactly
     as on the Pager build - a different processor, compiler and allocator.
     """
+    if case.program == "sndlab":
+        # The sound code as this machine's compiler makes it must write the
+        # very file the Pager's does. Not the OPL player: the chip is
+        # Chocolate Doom's (dbopl.c), with what the sanitizers find in it.
+        if not case.twin:
+            return None
+        return dataclasses.replace(case, name=f"asan-{case.name}", group="asan", build="asan",
+                                   perf="", golden=False, same_sound=case.name)
     if case.program != "doom" or case.perf or case.build != "hl":
         return None
     return dataclasses.replace(case, name=f"asan-{case.name}", group="asan", build="asan",
