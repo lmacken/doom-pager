@@ -1,0 +1,114 @@
+# The regression suite (tests/README.md) on the engine commit that
+# engine.rev names: every quick case on the MIPS builds under qemu, and
+# again on the address sanitizer build (--asan).
+#
+# The commercial WADs are never here, so the ext and wads groups skip
+# themselves: those stay a run at home ('wads-*', --full).
+#
+# What a runner fetches, and keeps between runs:
+#   the OpenWrt SDK (about 400 MB, 1 GB unpacked)   keyed on its URL
+#   the podman images of tools/setup.sh             keyed on what makes them
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Arguments for tests/run (e.g. --full, demo render)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which engine, which SDK
+        id: engine
+        run: |
+          rev=$(tr -d '[:space:]' < engine.rev)
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error file=engine.rev::not a full commit id: '$rev'"; exit 1; }
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          sdk=$(sed -n 's/^SDK_URL="\(.*\)"$/\1/p' build.sh)
+          [ -n "$sdk" ] || { echo "::error file=build.sh::no SDK_URL"; exit 1; }
+          echo "sdk=$(basename "$sdk" .tar.zst)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the engine (doomgeneric-pager ${{ steps.engine.outputs.rev }})
+        uses: actions/checkout@v4
+        with:
+          repository: lmacken/doomgeneric-pager
+          ref: ${{ steps.engine.outputs.rev }}
+          path: build/doomgeneric
+          persist-credentials: false
+
+      - name: Cache the OpenWrt SDK
+        uses: actions/cache@v4
+        with:
+          path: build/openwrt-sdk
+          key: ${{ steps.engine.outputs.sdk }}
+
+      - name: Cache the podman images
+        id: images
+        uses: actions/cache@v4
+        with:
+          path: build/images.tar
+          key: podman-images-${{ hashFiles('tools/setup.sh', 'tests/emu/Containerfile') }}
+
+      - name: Podman images
+        run: |
+          if [ -f build/images.tar ]; then
+            podman load -i build/images.tar
+          fi
+          tests/setup.sh
+          if [ "${{ steps.images.outputs.cache-hit }}" != "true" ]; then
+            podman save -m -o build/images.tar pager-xgcc pager-qemu pager-test
+          fi
+
+      - name: Tests
+        env:
+          ARGS: ${{ inputs.args }}
+        run: |
+          # ARGS is meant to be split into words
+          ./build.sh test --asan $ARGS 2>&1 | tee build/test-output.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f build/test-output.txt ] || exit 0
+          {
+            echo "### tests/run on doomgeneric-pager ${{ steps.engine.outputs.rev }}"
+            echo '```'
+            grep -vE '^(PASS|SKIP) ' build/test-output.txt | tail -n 200
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Only the folders of cases that did not pass: a whole run leaves
+      # hundreds of MB in build/test/out.
+      - name: Gather what the failed cases left
+        if: failure()
+        run: |
+          mkdir -p build/failed
+          cp build/test-output.txt build/test/build-*.log build/failed/ 2>/dev/null || true
+          sed -n 's|^ *output in \(build/test/out/[^ ]*\)/$|\1|p' build/test-output.txt 2>/dev/null |
+            sort -u | while read -r d; do cp -r "$d" build/failed/; done
+
+      - name: Keep what the failed cases left
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: build/failed/
+          retention-days: 14
+          if-no-files-found: ignore

@@ -236,6 +236,8 @@ sudo apt install curl git zstd make qemu-user-static
 
 `./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 134 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 354, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
+GitHub Actions runs the quick set, and again under the address sanitizer, on every push to `main` and every pull request (`.github/workflows/tests.yml`). It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
+
 ## Screenshots
 
 Capture a screenshot from your Pager's framebuffer and save it locally:

@@ -31,11 +31,17 @@
 #   PAGER        where the Pager is (root@172.16.52.1)
 #   DOOM_BRANCH  the branch of the fork to clone (pager)
 #
+# engine.rev names the engine commit that this repository goes with: the
+# one the packaged binary was built from, and the one that CI tests
+# (.github/workflows/tests.yml). "build" writes it; commit it with the
+# payloads, and push the engine's branch first, so that GitHub has it.
+#
 set -e
 
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$R/build"
 ENGINE="$BUILD/doomgeneric"         # the fork's clone
+PIN="$R/engine.rev"                 # the engine commit this repository goes with
 SRC="$ENGINE/doomgeneric"           # its sources and Makefile.mipsel
 OUT="$BUILD/pager"                  # objects, the binary, the log
 BINARY="$OUT/doomgeneric"
@@ -159,7 +165,11 @@ package() {
         chmod 755 "$dm/payload.sh"
         (cd "$dm" && sha256sum payload.sh > SHA256SUMS)
     fi
+    git -C "$ENGINE" rev-parse HEAD > "$PIN"
     say "Packaged: payloads/user/games/doom/doomgeneric ($(describe "$dir/doomgeneric"))"
+    if [ -n "$(git -C "$ENGINE" status --porcelain --untracked-files=no)" ]; then
+        echo "    the engine has changes not committed: engine.rev names $(git -C "$ENGINE" rev-parse --short HEAD) without them"
+    fi
 }
 
 cmd_build() {
@@ -293,6 +303,21 @@ cmd_status() {
         echo "                $(engine_id)"
     else
         echo "                not cloned yet"
+    fi
+
+    echo "Pinned          engine.rev"
+    if [ -f "$PIN" ]; then
+        local pin
+        pin=$(cat "$PIN")
+        echo "                ${pin:0:7}"
+        if [ -d "$ENGINE/.git" ] && [ "$pin" != "$(git -C "$ENGINE" rev-parse HEAD)" ]; then
+            echo "                not the engine's source: ./build.sh build writes it"
+        fi
+        if [ -d "$ENGINE/.git" ] && ! git -C "$ENGINE" branch -r --contains "$pin" 2>/dev/null | grep -q .; then
+            echo "                not on GitHub yet, as far as the last fetch knows: CI cannot test it until the engine's branch is pushed"
+        fi
+    else
+        echo "                not there: ./build.sh build writes it"
     fi
 
     echo "Built           $(describe "$BINARY")"

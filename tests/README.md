@@ -260,6 +260,23 @@ DEHACKED patch). The engine's `-nomapinfo` and `-nodehlump` leave those
 lumps of all WADs unread: the `-plain` cases play a WAD by the rules the
 engine has for it without them.
 
+## On GitHub Actions
+
+`.github/workflows/tests.yml` runs `./build.sh test --asan` on an
+x86-64 Ubuntu runner for every push to `main` and every pull request, and
+by hand (`gh workflow run tests -f args="--full"`, though `--full` there
+has no WADs beyond the shareware one). The engine is the commit that
+`engine.rev` names, checked out from GitHub: push the engine's branch
+before the commit that moves the pin. The SDK and the podman images are
+kept between runs. A failed run leaves the folders of the failed cases
+(with their diff pictures) and the build logs as the artifact
+`test-output`: `gh run download RUN -n test-output`.
+
+The emulated MIPS runs do not depend on the host, so the references and
+the instruction counts made at home hold on the runner. The `--asan` build
+is the host's own (x86-64 there), and its twins are compared with the
+MIPS runs, not with stored references.
+
 ## What is not tested
 
 - The panel driver, the buttons, the vibration motor and the LEDs
