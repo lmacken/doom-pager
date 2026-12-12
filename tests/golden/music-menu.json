@@ -1,0 +1,30 @@
+{
+ "definition": "hl doom1 -warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg -keys 40:27,46:175,52:13,58:173,64:13,70:173,76:174,82:174,88:174,94:172,100:13,106:174,112:174,118:172,124:27 end=frames tics=140 hash=35",
+ "end_tic": 140,
+ "hash": [
+  "35 4fdbd569a1bbd5ac bab783966afcbcba",
+  "70 c1c9af386c8b67b5 0f76eea4fc449083",
+  "105 a8eee4f1bb52a03b 8bd0cf100eb12bef",
+  "140 2db1aae07a27074e ff7c0fa4249e5b36"
+ ],
+ "stats": {
+  "frames": 177,
+  "tics": 140,
+  "same_tic": 43,
+  "skipped_tics": 6,
+  "visplanes": 27,
+  "visplanes_limit": 1024,
+  "drawsegs": 46,
+  "drawsegs_limit": 4096,
+  "vissprites": 10,
+  "vissprites_limit": 512,
+  "openings_left": 60371,
+  "things": 92,
+  "zone_free": 7632196,
+  "zone_free_limit": 8388608
+ },
+ "frames": {
+  "00085": "13a0714714d85584de827d924de44a352e9a816877cd1629dbd5dda9e7eb720d",
+  "00121": "1aea001f90080b8574e0c3f30f80743ba1b33e353bf105d1e361257a675378a0"
+ }
+}

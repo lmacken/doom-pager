@@ -71,9 +71,9 @@ The cases, by group (`tests/run --list` names them all):
 |---|---|---|
 | `demo` | 9 | the three demos of the IWAD, at both resolutions; the Pager extras must not change them |
 | `render` | 19 | each display option, the title and wipe, screen sizes, automap, every menu, interpolation |
-| `play` | 24 | scripted play: walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
+| `play` | 26 | scripted play: walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects, the music setting; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
 | `stress` | 17 | every map and intermission, every map loaded three times, random input on each map at the hard skills, odd frame pacing, the title loop |
-| `sound` | 7 | the sound module rendered to files through `sndlab` |
+| `sound` | 18 | the sound module rendered to files through `sndlab`: effects, music, each music setup of the Pager extras against the options it stands for, the setup changed while a song plays |
 | `perf` | 8 | instruction counts, see below |
 | `ext` | 15 | demos and random input on doom.wad, doom2.wad, tnt.wad, plutonia.wad when `wads/` has them; skipped otherwise |
 | `wads` | 219 | what `install-wads.sh` installs, loaded the way its payloads load it: the camera at every thing of every map (`-sweep`) of DOOM, DOOM II, TNT, Plutonia, No Rest for the Living, the Master Levels, SIGIL and SIGIL II (both as Episodes 5 and 6 and as the files that take the place of Episodes 3 and 1), where each level has to load, every view has to draw and no wall or sprite may be left out for want of room in its table; what happens between the maps of No Rest for the Living, the Master Levels, SIGIL and SIGIL II (`-leave`): all of them in order with the secret one, their names, skies, music and par times, then the text and the cast or picture, for the three that the engine has rules of its own for both by their UMAPINFO lump and without it (`-plain`); what the death of the mancubi sets off on the Master Levels' maps 19 and 20; SIGIL and SIGIL II in the episode menu; the hit points of SIGIL II's last boss, in its episode and outside; the compat file of SIGIL with its DEHACKED patch and without; a save on SIGIL II's largest map. All slow (50 s together): `--full` or `'wads-*'`. Skipped where `wads/` lacks the file (the regular SIGIL may be `wads/sigil.wad` or `wads/SIGIL_V1_23.wad`) |
@@ -210,6 +210,8 @@ Then add it to `cases.py`:
 | `shots` | the same by frame number, for wipes and for frames between tics |
 | `check` | a function of the run that returns complaints |
 | `same_sim`, `same_pix` | the game, the picture, must match another case's |
+| `same_sound` | (`sndlab`) the file must be the very one another case wrote |
+| `sound` | `True`: the game's sound code runs. The case gives it `-sndtrace {out}/snd.trace`, which needs no device and lists what the game asked for |
 | `wad` | `doom1`, a patched copy from `WAD_RECIPES`, or another IWAD in `wads/` |
 | `build` | `hl` or `lo` |
 | `perf` | `"insn"` or `"cache"` to count |
@@ -252,7 +254,8 @@ engine has for it without them.
   themselves: the device backend (`doomgeneric_linuxvt.c`) is compiled and
   linked, never run. Effects are checked up to the files they write to.
 - Sound in the game. The sound module is tested on its own, through
-  `sndlab`; in a test run of the game it is off.
+  `sndlab`; in a test run of the game it is off, but for the two cases
+  that read what the game asks of it (the music setting, `-sndtrace`).
 - Network play and deathmatch.
 - Time. Frame rate, frame pacing and sound latency on the real CPU.
 - The payload scripts and installation.

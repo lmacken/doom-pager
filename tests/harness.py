@@ -109,6 +109,8 @@ class Case:
     check: object = None        # called with the Run; returns a list of complaints
     same_sim: str = ""          # the game must go exactly as in this other case
     same_pix: str = ""          # ... and look exactly like it
+    same_sound: str = ""        # sndlab: the file must be the one this other case wrote
+    sound: bool = False         # the game's sound code runs (the case gives it -sndtrace)
     slow: bool = False          # only with --full, or when asked for by name
     timeout: int = 300
     program: str = "doom"       # or "sndlab"
@@ -293,7 +295,9 @@ def command(case, out, recipes):
     argv += [str(binary(case.build)), "-iwad", str(wad_path(case, recipes))]
     argv += args
     # (the game takes the first of each option it finds: the case's own win)
-    argv += ["-nosound", "-frames", str(case.tics if case.end == "frames" else 0)]
+    if not case.sound:
+        argv += ["-nosound"]
+    argv += ["-frames", str(case.tics if case.end == "frames" else 0)]
     if case.hash:
         argv += ["-hash", str(case.hash)]
     if case.stats:
@@ -585,6 +589,16 @@ def judge(run, runs, bless):
                                  f"{what} (against {other})")
             if d:
                 bad.append(d)
+    if case.same_sound:
+        ran = runs.get(case.same_sound)
+        if ran and not ran.skipped and ran.ending == ran.case.end:
+            theirs = ran.hashes
+        else:
+            theirs = (load_golden(case.same_sound) or {}).get("hash")
+        if theirs is None:
+            notes.append(f"nothing to compare with: {case.same_sound} has no run and no reference")
+        elif theirs != run.hashes:
+            bad.append(f"the sound is not the one of {case.same_sound}")
     limits(run, notes)
     if bad:
         return "FAIL", bad, notes

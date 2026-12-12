@@ -272,6 +272,30 @@ def back_at_start(start, after):
     return check
 
 
+def music_setups(*expected):
+    """
+    The game asked the sound code for these music setups, in this order
+    (the -sndtrace file), and for the level's song whatever the setup.
+    """
+    def check(run):
+        lines = [l.split() for l in (run.dir / "snd.trace").read_text().splitlines()]
+        got = [int(l[2]) for l in lines if l[1] == "musicmode"]
+        bad = [] if got == list(expected) else [f"music setups asked for: {got}, expected {list(expected)}"]
+        if not any(l[1] == "music" and l[2] != "stop" for l in lines):
+            bad.append("the level's song was not asked for")
+        return bad
+    return check
+
+
+def feature(name, value):
+    """The -features file holds this setting."""
+    def check(run):
+        got = dict(l.split() for l in (run.dir / "extras.cfg").read_text().splitlines())
+        if got.get(name) != str(value):
+            return [f"extras.cfg: {name} is {got.get(name)}, expected {value}"]
+    return check
+
+
 def fake_hardware(out):
     """Stand-ins for the vibration motor and the four D-pad lights."""
     (out / "vib").write_text("0\n")
@@ -555,7 +579,7 @@ def same_tic_frames(differ):
     return check
 
 
-DOOR = "-warp 1 3 -frametime 9 " + keys((20, UP, 30), (56, USE))
+DOOR = "-warp 1 3 -frametime 9 " + keys((20, UP, 30), (56, USE)) + f" {PLAIN}"
 case("door-interp", "render", DOOR, tics=110, shots=(177, 178, 189), hash=5,
      check=same_tic_frames(True), doc="a door opening at two frames per tic: it glides")
 case("door-nosector", "render", DOOR + " -nosectorinterp", tics=110, shots=(177, 178, 189), hash=5,
@@ -608,6 +632,21 @@ case("autosave-stale", "play",
      check=all_of(back_at_start(E1M5_START, (1100,)), visited(1, 5, 5)),
      doc="... and an autosave left from another level is not loaded")
 
+# Options, Pager extras, up to the last row, Music: through the setups to the
+# right, one back, on with Select, round past the last to none, and back
+MUSIC_MENU = [(40, ESC), (46, DOWN), (52, ENTER), (58, UP), (64, ENTER), (70, UP),
+              (76, RIGHT), (82, RIGHT), (88, RIGHT), (94, LEFT), (100, ENTER),
+              (106, RIGHT), (112, RIGHT), (118, LEFT), (124, ESC)]
+case("music-menu", "play",
+     "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg " + keys(*MUSIC_MENU),
+     tics=140, keyframes=(85, 121), sound=True,
+     check=all_of(music_setups(0, 1, 2, 3, 2, 3, 4, 0, 4), feature("music", 4),
+                  feature("autouse", 1), feature("autosave", 1)),
+     doc="the music setting: none to begin with, each change reaches the sound code and the file")
+case("music-kept", "play", "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg",
+     tics=40, sound=True, setup=lambda out: (out / "extras.cfg").write_text("music 3\n"),
+     check=music_setups(3), doc="... and a setup that was kept is the one the next start plays")
+
 case("secret-on", "play", f"-warp 1 1 -secrets 1 {PLAIN}", wad="secret", tics=30, keyframes=(20,),
      doc="a secret found: the message")
 case("secret-off", "play", f"-warp 1 1 {PLAIN}", wad="secret", tics=30, keyframes=(20,),
@@ -653,7 +692,7 @@ case("cheats", "play",
 
 # walk forward and press Use, again and again: a new level forgets held keys
 TOUR_KEYS = [e for t in range(10, 3200, 50) for e in ((t, UP, 44), (t + 30, USE))]
-case("tour", "stress", "-warp 1 1 " + keys(*TOUR_KEYS), wad="tour", tics=3200,
+case("tour", "stress", "-warp 1 1 " + keys(*TOUR_KEYS) + f" {PLAIN}", wad="tour", tics=3200,
      keyframes=(120, 190, 1440, 2400, 3100), check=visited(1, 2, 3, 9, 4, 5, 6, 7, 8),
      doc="all nine maps, each ended at once: every intermission, the finale")
 
@@ -685,9 +724,9 @@ case("monkey-long", "stress", "-warp 1 6 -skill 4 -monkey 66", tics=40000, hash=
 
 # ---- sound ----
 
-def sound(name, scene, options, doc):
+def sound(name, scene, options, doc, **kw):
     case(name, "sound", f"-script {{root}}/tools/sound-scenes/{scene}.txt {options}",
-         program="sndlab", end="quit", perf="insn", hash=0, stats=False, doc=doc)
+         program="sndlab", end="quit", perf="insn", hash=0, stats=False, doc=doc, **kw)
 
 
 for scene, what in (("combat", "a fire fight"), ("solo", "single effects"),
@@ -697,6 +736,27 @@ for scene, what in (("combat", "a fire fight"), ("solo", "single effects"),
 sound("snd-lab15", "combat", "-sndres 3400 -sndboost 12 -gamevol 15 -sndrate 22050 -sndpc 1 -sndpcgain 200",
       "a fire fight with DOOM Lab 15's options")
 sound("snd-opl", "music-e1m1", "-mussynth opl", "the E1M1 music on the software OPL2")
+
+# The music setups of the Pager extras (-music 1 to 4). Each must sound
+# exactly as the options it was compared by ear with on the buzzer (the
+# sound lab, tools/make-sound-lab.sh), with the music stepping back to a
+# quarter under effects as it did in the game then; and no music is the
+# effects alone.
+MUSIC_SETUPS = (
+    ("pulse", "two square-wave voices",
+     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 0"),
+    ("drums", "three voices and drums",
+     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 3 -musdrums 1"),
+    ("opl", "OPL, its bass filtered", "-mussynth opl -mustranspose 0 -mushpf 1000 -musdrive 600"),
+    ("fuzz", "OPL, fuzzy bass", "-mussynth opl -mustranspose 0 -mushpf 0 -musdrive 300"),
+)
+sound("snd-lab-none", "mix", "-musgain 0", "effects, the music turned down to nothing")
+sound("snd-music-0", "mix", "-music 0", "no music: the same", same_sound="snd-lab-none")
+for n, (name, what, options) in enumerate(MUSIC_SETUPS, 1):
+    sound(f"snd-lab-{name}", "mix", f"-musduck 25 {options}", f"effects over music as the sound lab had it: {what}")
+    sound(f"snd-music-{n}", "mix", f"-music {n}", f"music setup {n}: the same", same_sound=f"snd-lab-{name}")
+sound("snd-setups", "music-setups", "",
+      "the setup changed while a song plays: under effects, paused, between songs")
 
 # ---- ext: other IWADs, hashes only ----
 
