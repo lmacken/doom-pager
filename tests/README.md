@@ -263,14 +263,22 @@ engine has for it without them.
 ## On GitHub Actions
 
 `.github/workflows/tests.yml` runs `./build.sh test --asan` on an
-x86-64 Ubuntu runner for every push to `main` and every pull request, and
-by hand (`gh workflow run tests -f args="--full"`, though `--full` there
+x86-64 Ubuntu runner for every push to a branch other than `main` and
+every pull request, and by hand (`gh workflow run tests -f args="--full"`, though `--full` there
 has no WADs beyond the shareware one). The engine is the commit that
 `engine.rev` names, checked out from GitHub: push the engine's branch
 before the commit that moves the pin. The SDK and the podman images are
 kept between runs. A failed run leaves the folders of the failed cases
 (with their diff pictures) and the build logs as the artifact
 `test-output`: `gh run download RUN -n test-output`.
+
+`main` on GitHub has a ruleset ("main needs the tests") that requires the
+check `tests`, from GitHub Actions, on the commit pushed: a push of a
+commit that has not passed is refused. `tools/push-main.sh` pushes HEAD
+to `ci-staging`, follows the run, and pushes the same commit to `main`
+once it passes; a pull request whose run passed can be merged. The rule
+binds the repository's admins too; to set it aside, disable the ruleset
+under Settings > Rules.
 
 The emulated MIPS runs do not depend on the host, so the references and
 the instruction counts made at home hold on the runner. The `--asan` build

@@ -8,11 +8,16 @@
 # What a runner fetches, and keeps between runs:
 #   the OpenWrt SDK (about 400 MB, 1 GB unpacked)   keyed on its URL
 #   the podman images of tools/setup.sh             keyed on what makes them
+#
+# main takes only commits that have passed this (a ruleset on GitHub
+# requires the check "tests"), so it does not run on main itself:
+# tools/push-main.sh pushes to the branch ci-staging, follows the run there
+# and then pushes the same commit to main. Any other branch runs it too.
 name: tests
 
 on:
   push:
-    branches: [main]
+    branches-ignore: [main]
   pull_request:
   workflow_dispatch:
     inputs:
