@@ -35,8 +35,8 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 - **The panel's own resolution.** The game is drawn at 480×222, one sample for every pixel of the panel, with a field of view of 117°.
 - **About 25 frames a second**, each one whole, and motion drawn between game tics so that it stays even.
 - **A HUD in place of the status bar**: the view takes the full height, with health and armour at the bottom left, ammo and keys at the bottom right. The status bar is an option away.
-- **Sound effects** through the Pager's buzzer. Music is there as well, and off in the payloads.
-- **Pager extras**: auto use, autosave, a crosshair, vibration and D-pad lights when you are hurt, on a page of their own in the Options menu.
+- **Sound effects** through the Pager's buzzer. Music is an experiment you can turn on: four ways of playing DOOM's score on a buzzer, on the Pager extras page.
+- **Pager extras**: auto use and autosave (both on from the start), a crosshair, vibration and D-pad lights when you are hurt, music, on a page of their own in the Options menu.
 - **Your own WADs**: every id game, SIGIL and SIGIL II as Episodes 5 and 6, No Rest for the Living and the Master Levels as games of their own. WADs that describe their maps in a UMAPINFO lump or change the game with a DEHACKED patch are read.
 - **Multiplayer deathmatch** against other Pagers and desktop players.
 
@@ -129,12 +129,24 @@ External USB keyboards work alongside the Pager's built-in buttons. **Plug in yo
 | Setting | What it does | Starts as |
 |---------|--------------|-----------|
 | Always run | Run without a run key | Off |
-| Auto use | Opens the door, or presses the switch, that you walk up to. Never an exit, never a door without its key | Off |
-| Autosave | Saves each level as it starts. Dying goes back to the last save of that level instead of to its start with a pistol | Off |
+| Auto use | Opens the door, or presses the switch, that you walk up to. Never an exit, never a door without its key | On |
+| Autosave | Saves each level as it starts. Dying goes back to the last save of that level instead of to its start with a pistol | On |
 | Secret message | "A SECRET IS REVEALED!" when you find one | Off |
 | Crosshair | Off, on, or "target": red while a shot would hit | Off |
 | Vibration | The motor runs when you are hurt, longer for more damage. "All" adds your own shots and pickups | All |
 | D-pad lights | Dark while playing, a red flash when you are hurt | On |
+| Music | Experimental: DOOM's music on the buzzer, in one of four setups (below). The song that is playing starts again in the one you pick | Off |
+
+The buzzer has no bass, and most of a song is bass, so none of the four sounds like DOOM on a sound card. Try them and keep the one you like, or none:
+
+| Music | What plays |
+|-------|------------|
+| Pulse | The score on two square-wave voices, two octaves up, where the buzzer is loud. The clearest |
+| Pulse+Drums | Three voices, and bursts of noise for the drums |
+| OPL | The Sound Blaster's FM chip in software, as DOOM played it in 1993, with the bass filtered out before it can distort |
+| OPL Fuzz | The same with the bass left in: it comes out as fuzz |
+
+With music on, the sound stream stays open all the time: a few percent of the processor, and up to half a frame a second.
 
 ## Display and Sound
 
@@ -146,8 +158,8 @@ The engine starts with the display settings that looked best on the Pager. To ch
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
 | `-nointerp` | No motion between game tics |
-| `-nomusic` | No music. The payloads pass it: take it out to hear the music |
-| `-mussynth pulse\|opl` | The music on pulse waves in the range where the buzzer is loud (default), or the Sound Blaster rendition on an emulated OPL2 chip |
+| `-music <0..4>` | The music setup a first start begins with: 0 none (default), 1 Pulse, 2 Pulse+Drums, 3 OPL, 4 OPL Fuzz |
+| `-nomusic` | No music at all: the Music setting of the Pager extras then does nothing |
 | `-gamevol N` | Both volume sliders at the start |
 | `-nosound` | No sound at all |
 | `-alwaysrun`, `-autouse`, `-autosave`, `-secrets`, `-leds` `<0\|1>`, `-crosshair`, `-vibrate` `<0\|1\|2>` | What a Pager extra starts as |
@@ -215,7 +227,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 98 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 318, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 111 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 331, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 ## Screenshots
 
@@ -264,7 +276,7 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 **Sound**
 - A mixer thread writes to the kernel's PCM interface directly (the Pager has no libasound); the stream only runs while something is audible
 - DOOM's samples through a clipper, or the WAD's PC speaker effects as band-limited square waves
-- Music on pulse-wave voices, or Chocolate Doom's OPL player on DOSBox's DBOPL emulator, which needs no floating point once its tables are built
+- Music on pulse-wave voices, or Chocolate Doom's OPL player on DOSBox's DBOPL emulator, which needs no floating point once its tables are built. The setup can be changed while a song plays: the song starts again in the new one
 
 **Input System**
 - GPIO button mapping (red/green buttons)

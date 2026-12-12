@@ -2150,6 +2150,98 @@ emulator only.
 
 ---
 
+## 21. Music as a setting; auto use and autosave on (2026-12-11)
+
+Asked for before the release: "enable autouse by default, as well as
+autosave", and for the music, "disable the music by default but add an
+option in the pager options to enable the various different experimental
+modes we have been testing".
+
+### 21.1 What changed
+
+- `-autouse` and `-autosave` start as 1.
+- A setting of the Pager extras, `-music <0-4>`, "MUSIC" on the page:
+
+  | | on the page | what it is | as options |
+  |---|---|---|---|
+  | 0 | OFF | no song is started (the default) | |
+  | 1 | PULSE | two square-wave voices | `-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 0` |
+  | 2 | PULSE+DRUMS | three, and noise for drums | the same with `-musvoices 3 -musdrums 1` |
+  | 3 | OPL | the bass filtered out ahead of the clipper | `-mussynth opl -mustranspose 0 -mushpf 1000 -musdrive 600` |
+  | 4 | OPL FUZZ | the bass left to the clipper | `-mussynth opl -mustranspose 0 -mushpf 0 -musdrive 300` |
+
+  These are the four of the lab's music round (18.10), each with
+  `-musduck 25`, which is how the DOOM Snd payloads played music in the
+  game. An option given on the command line stays as given in every setup.
+- The payloads no longer pass `-nomusic`: with it there is no music module
+  for the setting to switch.
+
+### 21.2 How a setup is changed while a song plays
+
+The synth used to be fixed when the game started, and the game's handle
+for a song was whatever that synth made of it. Now the handle is a copy of
+the lump, and the OPL player's reading of it is made when the song starts
+there and dropped when it stops. A change of setup stops the song, sets
+the values, and starts the song again from its beginning. The OPL player
+is set up the first time it is wanted (0.2 s on the Pager, 18.5) and stays
+until the game ends. With no music nothing is synthesised and the stream
+closes between effects, as with the volume at 0 (18.11).
+
+The tools are not affected: where `I_PagerSound_SetMusic` is never
+called, music plays as the options say. `sndlab` has `-music N` and a
+scene line `musicmode N` to do what the game does.
+
+### 21.3 Checked, under emulation
+
+- **Nothing changed for what was there.** Three scenes (effects over music,
+  the E1M1 music, the one that pauses and stops), each in six sets of
+  options (the default, `-mussynth opl`, and the lab's four): all 18
+  files are byte for byte those of the released engine.
+- **Each setup is its options.** `-music 1` to `4` give the same file as the
+  option sets in the table, and `-music 0` the same as `-musgain 0`, on
+  each of the three scenes (15 files).
+- **A setup chosen in mid-song sounds as from a start.** From no music,
+  each of the four gives, from the moment of the change, exactly the
+  samples of a run started in that setup.
+- **OPL a second time** is not sample for sample the first (correlation
+  0.974). The released engine does the same when a song is stopped and
+  started again, with the same figure: it is the state the chip and the
+  player keep, not the change of setup.
+- **The sanitizers** (address and undefined behaviour, `sndlab` built for
+  the host, the scenes above and `music-setups`): nothing in the module.
+  Six reports, all in `dbopl.c`, which this change does not touch, and
+  all there with `-mussynth opl` alone, where no setup is chosen: two
+  table offsets taken off a null pointer, two signed multiplications and
+  two shifts that overflow `int`. Not looked into further.
+- **Cost of the rework**: the pulse voices' tables are now computed
+  whichever synth plays first, 2.4 million instructions once at the start
+  with `-mussynth opl` (by the suite's count; some 10 ms on the Pager, an
+  estimate). Per second of sound, nothing.
+
+In the suite: `snd-music-0` to `-4` against `snd-lab-*` (the same file),
+`snd-setups` (the scene `music-setups`: every setup from silence and from
+the others, under effects, while paused, between songs, with the volume at
+0), and in the game `music-menu` (the page's row to the sound code and to
+`extras.cfg`) and `music-kept` (a kept setup is what the next start
+plays). The door and tour cases say `-autouse 0 -autosave 0` now and have
+the results they had; the random-input cases follow the new defaults and
+were recorded again.
+
+### 21.4 Not checked
+
+- **By ear, on the buzzer.** The change of setup in the game has not been
+  heard on a Pager.
+- **How loud it is.** The four setups were listened to in the DOOM Snd
+  payloads, which also had the boost at 3.4 kHz, the volume sliders at 15,
+  22050 Hz and PC speaker effects (18.10, 18.11). The release plays them
+  with the module's defaults: the boost at 2.7 kHz, volume 8, 16 kHz. That
+  is the tone of "Full", of which it was said: "sounds okay but I have to
+  put my ear close to the pager to really hear it well". The music slider
+  is the remedy at hand; the tone is still to be chosen (18.11).
+- The cost figures of 18.11 are for 22050 Hz as well.
+
+---
+
 ## Appendix A: Test Results Archive
 
 ### A.1 Prefetch Matrix Test (2026-01-11)
