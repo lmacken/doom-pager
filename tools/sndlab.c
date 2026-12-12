@@ -12,8 +12,8 @@
  *
  * Usage:
  *   sndlab -wad WAD -script FILE [-from MS] [-len MS] [-wav FILE]
- *          [-gamevol N] [-music N] [-stats FILE]
- *          [sound options of the game: -sndfx, -mussynth ...]
+ *          [-gamevol N] [-musicvol N] [-music N] [-audible FILE]
+ *          [-stats FILE] [sound options of the game: -sndfx, -mussynth ...]
  *   sndlab -tone HZ MS [-square] [-level PCT] [-sndrate HZ] [-wav FILE]
  *   sndlab -beeps HZ COUNT MS [-square] [-level PCT] [-sndrate HZ] [-wav FILE]
  *   sndlab -steps HZ0 HZ1 COUNT MS [-level PCT] [-sndrate HZ] [-wav FILE]
@@ -33,7 +33,9 @@
  * tools/sndtrace2script.py makes one from what a demo asked for (-sndtrace).
  *
  * -gamevol N plays the scene as if the game's volume sliders (effects and
- * music) stood at N of 15. Scenes are recorded at the game's default, 8.
+ * music) stood at N of 15, and -musicvol N the music slider alone. Scenes
+ * are recorded with both at 8. The game starts with effects at 8 and music
+ * at 15: -musicvol 15.
  *
  * -music N starts in the game's music setup N (its option of the same
  * name: 0 is no music, 1-4 the setups of i_pagersound.c). Without it the
@@ -48,6 +50,11 @@
  * gaps of the same length.
  * -steps plays COUNT tones spaced evenly in pitch from HZ0 to HZ1, each MS
  * long with a gap of the same length, after a 4 kHz marker.
+ *
+ * -audible FILE, with -wav, lists when something was audible, one line
+ * "FROM TO" in milliseconds for each stretch. In between the mixer of the
+ * game has nothing to do: on the Pager it lets the stream close and sleeps.
+ * (-sndlog, the game's option, adds how many periods a music synth ran.)
  *
  * -stats appends one line: the options, and the CPU time the run used (this
  * process, and the whole system from /proc/stat, which is where the
@@ -579,6 +586,7 @@ static void LoadScript(const char *path)
 }
 
 static int game_vol = 8;        /* -gamevol: the game's sliders, 0-15 */
+static int music_vol = 8;       /* -musicvol: the music slider, if it differs */
 
 /* A volume from a scene, which was recorded with the sliders at 8, as the
    game would send it with the sliders at game_vol. */
@@ -617,8 +625,11 @@ static void Apply(const event_t *e)
             break;
         }
         case EV_MUSVOL:
-            pager_music_module.SetMusicVolume(Vol(e->value));
+        {
+            int v = e->value * music_vol / 8;
+            pager_music_module.SetMusicVolume(v > 127 ? 127 : v);
             break;
+        }
         case EV_MUSSTOP:
             if (song != NULL)
             {
@@ -668,6 +679,9 @@ static int RunScene(void)
     game_vol = ArgNum("-gamevol", 1, 8);
     if (game_vol < 0) game_vol = 0;
     if (game_vol > 15) game_vol = 15;
+    music_vol = ArgNum("-musicvol", 1, game_vol);
+    if (music_vol < 0) music_vol = 0;
+    if (music_vol > 15) music_vol = 15;
 
     pager_sound_offline = wav != NULL;
     if (!pager_sound_module.Init(true))
@@ -696,17 +710,43 @@ static int RunScene(void)
         unsigned int rate = I_PagerSound_Rate();
         int64_t total = (int64_t) (end - from) * rate / 1000;
         int16_t buf[PAGER_SND_PERIOD];
+        const char *audible = ArgStr("-audible", 1, NULL);
+        FILE *spans = audible != NULL ? fopen(audible, "w") : NULL;
+        int since = -1, ms = from;
+
+        if (audible != NULL && spans == NULL)
+        {
+            fprintf(stderr, "sndlab: cannot write %s\n", audible);
+            return 1;
+        }
 
         WavOpen(wav, rate);
         for (int64_t frame = 0; frame < total; frame += PAGER_SND_PERIOD)
         {
-            int ms = from + (int) (frame * 1000 / rate);
+            boolean active;
+
+            ms = from + (int) (frame * 1000 / rate);
             for (; next < num_events && events[next].ms <= ms; next++)
                 Apply(&events[next]);
-            I_PagerSound_Render(buf);
+            active = I_PagerSound_Render(buf);
             WavWrite(buf, PAGER_SND_PERIOD);
+
+            if (active && since < 0)
+                since = ms;
+            else if (!active && since >= 0)
+            {
+                if (spans != NULL)
+                    fprintf(spans, "%d %d\n", since, ms);
+                since = -1;
+            }
         }
         WavClose(rate);
+        if (spans != NULL)
+        {
+            if (since >= 0)
+                fprintf(spans, "%d %d\n", since, from + (int) (total * 1000 / rate));
+            fclose(spans);
+        }
     }
     else
     {

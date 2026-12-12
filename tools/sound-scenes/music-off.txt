@@ -1,0 +1,31 @@
+# the music setup "off": nothing of the music may run, whatever the game
+# does with its songs: before a setup was ever chosen, and again after one
+# was on and was turned off. To be heard: two pistol shots, and the music
+# from "on" to "off", once on the OPL player and once on the pulse voices.
+# Nothing else, and in between the mixer has nothing to do (tests: snd-off).
+0     musvol 120
+0     musicmode 0
+0     music D_E1M1 1
+1000  pause
+1300  resume
+1600  musvol 64
+1800  musvol 120
+2000  sfx 0 pistol 64
+4000  musicmode 3
+6000  musicmode 0
+6500  pause
+6800  resume
+7000  music D_E1M2 1
+7500  musvol 0
+8000  musvol 120
+9000  musstop
+9500  music D_INTER 1
+11000 sfx 0 pistol 64
+13000 musicmode 2
+15000 musicmode 0
+15500 music D_E1M1 1
+16500 pause
+17000 resume
+17500 musvol 64
+18000 musvol 120
+19000 end

@@ -14,8 +14,9 @@ lets this look the lump up (--music overrides it, --no-music leaves music out).
 --busiest N only prints the N-second windows with the most going on.
 
 The trace also has each change of the music setup ("musicmode", the Pager
-extras). Those are left out: a scene is what the game asked for, to be played
-in whatever setup sndlab is given.
+extras) and of the music slider ("musvol"). Those are left out: a scene is
+what the game asked for, to be played in whatever setup and at whatever
+volume sndlab is given (a scene says "musvol 64", the slider at 8).
 """
 import argparse
 import struct
