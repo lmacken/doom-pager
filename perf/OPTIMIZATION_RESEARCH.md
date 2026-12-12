@@ -2213,10 +2213,9 @@ scene line `musicmode N` to do what the game does.
   all there with `-mussynth opl` alone, where no setup is chosen: two
   table offsets taken off a null pointer, two signed multiplications and
   two shifts that overflow `int`. Not looked into further.
-- **Cost of the rework**: the pulse voices' tables are now computed
-  whichever synth plays first, 2.4 million instructions once at the start
-  with `-mussynth opl` (by the suite's count; some 10 ms on the Pager, an
-  estimate). Per second of sound, nothing.
+- **Cost of the rework**: nothing per second of sound. (For a few hours
+  the pulse voices' tables were computed at the start whichever synth
+  played, 2.4 million instructions; see 21.5.)
 
 In the suite: `snd-music-0` to `-4` against `snd-lab-*` (the same file),
 `snd-setups` (the scene `music-setups`: every setup from silence and from
@@ -2234,11 +2233,103 @@ were recorded again.
 - **How loud it is.** The four setups were listened to in the DOOM Snd
   payloads, which also had the boost at 3.4 kHz, the volume sliders at 15,
   22050 Hz and PC speaker effects (18.10, 18.11). The release plays them
-  with the module's defaults: the boost at 2.7 kHz, volume 8, 16 kHz. That
-  is the tone of "Full", of which it was said: "sounds okay but I have to
-  put my ear close to the pager to really hear it well". The music slider
-  is the remedy at hand; the tone is still to be chosen (18.11).
+  with the module's defaults: the boost at 2.7 kHz and 16 kHz. That is the
+  tone of "Full", of which it was said: "sounds okay but I have to put my
+  ear close to the pager to really hear it well". The music slider now
+  starts at 15 (21.5); the tone is still to be chosen (18.11).
 - The cost figures of 18.11 are for 22050 Hz as well.
+
+---
+
+### 21.5 The music slider at 15; off is off (2026-12-11)
+
+"okay we should crank the music slider then if it's quiet by default,
+right? Also, when it's off make sure there is no music code running in
+the background using cpu, and make sure when we turn it on then off it is
+off still".
+
+**The slider.** `musicVolume` starts at 15 (it was 8, DOOM's default); the
+effects slider stays at 8. The volume is applied after the music's
+clipper, so it changes how loud the music is and not how it sounds: in the
+scene `mix` the music is clipped by 0, 0, 6.5 and 9.5 % in the four setups
+at either volume, and the output limiter works on 17.5-17.8 % of samples
+at 8 and 17.8-18.9 % at 15 (the effects alone: 18.0 %).
+
+Predicted by `tools/buzzer-model.sh` (the E1M1 music alone, the module's
+defaults; a model fitted to recordings of 2026-11-28, not a measurement):
+
+| LUFS | slider at 8 | at 15 |
+|---|---|---|
+| Pulse | -54.9 | -50.5 |
+| Pulse+Drums | -53.8 | -49.7 |
+| OPL | -54.4 | -50.9 |
+| OPL Fuzz | -59.2 | -54.5 |
+| for comparison: a fire fight's effects, slider at 8 | -49.0 | |
+
+So at 15 the music is about as loud as the effects, and steps back to a
+quarter under them. It is still the tone that was called quiet: "Full" in
+18.10 had music at -49.1 by the same model. More than this needs the boost
+moved up towards the resonance, which changes the effects as well and is
+the choice still open in 18.11.
+
+**Off.** What the code did already: with no song playing `pulse_render`
+and `opl_render` returned at once, the mixer found nothing audible, let
+the stream close and slept until woken. Changed now, so that it can be
+said without an "almost":
+
+- `music_mix` returns at its first line while no song plays (it cleared a
+  buffer of 512 bytes first, in the setups with ducking).
+- Neither synth is set up before a song is to play in it. Since the
+  rework (21.3) the pulse voices' tables of notes were made at the start,
+  before the setting is read: 3.1 million instructions that a start with
+  music off no longer spends (the effects-only cases of the suite, which
+  have no music either, cost 5 % less for it). The OPL player was set up
+  only when wanted from the beginning.
+- `-sndlog` counts the periods for which a synth ran, and `sndlab
+  -audible FILE` lists when the mixer had anything to do. `-sndtrace` has
+  the music volume.
+
+Under emulation, where `sndlab` renders every period whether or not there
+is anything in it (instructions, counted by the suite's plugin):
+
+| 8 s of ... | instructions |
+|---|---|
+| nothing, no song ever | 25,386,821 |
+| silence after a pistol shot | 25,771,949 |
+| silence after 2 s of OPL music, turned off | 25,774,173 |
+| silence after 2 s of pulse music, turned off | 25,773,087 |
+
+After music the mixer does what it does after any sound, to two
+instructions a period (the 1.5 % over "nothing" is the output stage
+working on its own remains, which the file renderer computes and the
+device never does: there the thread sleeps). A song that starts while
+music is off costs 107,757 instructions, once: the copy of its lump.
+
+On the Pager, the real mixer thread, `sndlab` live with `-sndgain 0` (no
+sound), the Pager's own interface running:
+
+| Scene | Streams | Periods mixed | Synth periods | Mixer thread |
+|---|---|---|---|---|
+| a song for 12 s, music off | 0 | 0 | 0 | 0 ms |
+| OPL on for 2 s, then off for 10 s | 2 | 234 | 230 | 54 ms |
+| pulse on for 2 s, then off for 10 s | 1 | 256 | 254 | 32 ms |
+| `music-off`, 19 s: see below | 4 | 618 | 482 | 103 ms |
+
+(OPL: 230 periods, not 250, and two streams. My reading: 0.2 s of the 2 s
+went to setting the player up, and the pulse voices had a stream for a
+moment before that, because this scene starts the song before it chooses
+the setup.) The scene `music-off` has a song on from
+the start with music off, pauses and resumes it, moves the slider, shoots
+a pistol, turns OPL on for 2 s and off, changes and stops songs, shoots
+again, turns the pulse voices on for 2 s and off, and goes on like that:
+four streams, which are the two shots and the two stretches of music.
+
+In the suite: `snd-off` (that scene: audible in exactly those four
+stretches, a synth for exactly 500 periods) and `snd-off-e1m1` (a song
+with `-music 0`: nothing audible, no synth); `music-menu` reads the
+slider's 120 of 127 from the trace.
+
+Not checked: the game itself on the Pager with these changes.
 
 ---
 

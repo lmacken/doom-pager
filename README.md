@@ -146,7 +146,9 @@ The buzzer has no bass, and most of a song is bass, so none of the four sounds l
 | OPL | The Sound Blaster's FM chip in software, as DOOM played it in 1993, with the bass filtered out before it can distort |
 | OPL Fuzz | The same with the bass left in: it comes out as fuzz |
 
-With music on, the sound stream stays open all the time: a few percent of the processor, and up to half a frame a second.
+The music slider (Options → Sound Volume) starts at the top, because the buzzer is quiet; the effects slider starts in the middle, as in DOOM.
+
+With music on, the sound stream stays open all the time: a few percent of the processor, and up to half a frame a second. With music off none of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
 
 ## Display and Sound
 
@@ -160,7 +162,7 @@ The engine starts with the display settings that looked best on the Pager. To ch
 | `-nointerp` | No motion between game tics |
 | `-music <0..4>` | The music setup a first start begins with: 0 none (default), 1 Pulse, 2 Pulse+Drums, 3 OPL, 4 OPL Fuzz |
 | `-nomusic` | No music at all: the Music setting of the Pager extras then does nothing |
-| `-gamevol N` | Both volume sliders at the start |
+| `-gamevol N` | Both volume sliders at the start (otherwise effects 8, music 15, of 15) |
 | `-nosound` | No sound at all |
 | `-alwaysrun`, `-autouse`, `-autosave`, `-secrets`, `-leds` `<0\|1>`, `-crosshair`, `-vibrate` `<0\|1\|2>` | What a Pager extra starts as |
 | `-nomapinfo`, `-nodehlump` | Leave a WAD's UMAPINFO or DEHACKED lumps unread |
@@ -227,7 +229,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 111 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 331, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 113 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 333, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 ## Screenshots
 
