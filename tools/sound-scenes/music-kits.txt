@@ -1,0 +1,20 @@
+# the drum kits that have a voice of their own (musicmode 3 to 5; 2 is the
+# first kit, whose drums take one of three voices): E1M1, which has every
+# kind of drum but the closed hi-hat, and E1M2, which is mostly that, in
+# each of them, the kit changed while the song plays, under effects, and to
+# the first kit and to no drums and back.
+0     musvol 120
+0     musicmode 3
+0     music D_E1M1 1
+3000  musicmode 4
+6000  musicmode 5
+9000  musicmode 2
+10000 musicmode 3
+10500 sfx 0 pistol 64
+11000 music D_E1M2 1
+13000 musicmode 4
+15000 musicmode 5
+16000 sfx 1 shotgn 64
+17000 musicmode 1
+18000 musicmode 3
+19000 end

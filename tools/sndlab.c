@@ -25,7 +25,7 @@
  *   3000 pause | resume | musstop   what the game does to music when it is
  *                              paused, resumed, and at the end of a level
  *   4000 musicmode 3           change the music setup, as the game's "Pager
- *                              extras" page does: 0 none, 1-4 as -music
+ *                              extras" page does: 0 none, 1-7 as -music
  *   250  sfx 0 pistol 120      start an effect: channel, name, volume 0-127
  *   400  vol 0 60              change a channel's volume
  *   900  stop 0                cut a channel off
@@ -38,7 +38,7 @@
  * at 15: -musicvol 15.
  *
  * -music N starts in the game's music setup N (its option of the same
- * name: 0 is no music, 1-4 the setups of i_pagersound.c). Without it the
+ * name: 0 is no music, 1-7 the setups of i_pagersound.c). Without it the
  * music is what the -mus options say, pulse voices by default, which the
  * game itself never plays unasked: its default is -music 0.
  *

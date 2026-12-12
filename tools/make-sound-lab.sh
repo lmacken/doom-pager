@@ -337,7 +337,7 @@ fi
 # stay as given in it
 case \" \$FLAGS \" in
     *\" -musgain 0 \"*) FLAGS=\"-nomusic \$FLAGS\" ;;
-    *\" -mussynth opl \"*) FLAGS=\"-music 3 \$FLAGS\" ;;
+    *\" -mussynth opl \"*) FLAGS=\"-music 6 \$FLAGS\" ;;
     *) FLAGS=\"-music 1 \$FLAGS\" ;;
 esac"
         shown="(from doom-sound-lab/best.flags)"

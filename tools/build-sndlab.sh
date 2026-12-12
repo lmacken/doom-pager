@@ -40,8 +40,17 @@ pager)
         "$D/i_pagersound.c" "${MUSIC[@]}" -lm
     echo "built $O/sndlab"
     ;;
+asan)
+    # For this machine, with the address and undefined-behaviour sanitizers:
+    # what a WAD's lumps can do to the code that reads them (tests/run
+    # --asan). The compiler of the test suite's image.
+    podman run --rm --init -v "$R:$R:z" -w "$R" pager-test gcc -O1 -g -fno-omit-frame-pointer \
+        -fsanitize=address,undefined "${FLAGS[@]:0:${#FLAGS[@]}-1}" -o "$O/sndlab-asan" \
+        "$R/tools/sndlab.c" "$D/i_pagersound.c" "${MUSIC[@]}" -lm -lpthread
+    echo "built $O/sndlab-asan"
+    ;;
 *)
-    echo "usage: $0 [pager | ref FILE.c]" >&2
+    echo "usage: $0 [pager | asan | ref FILE.c]" >&2
     exit 1
     ;;
 esac
