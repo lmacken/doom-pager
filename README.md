@@ -135,25 +135,21 @@ External USB keyboards work alongside the Pager's built-in buttons. **Plug in yo
 | Crosshair | Off, on, or "target": red while a shot would hit | Off |
 | Vibration | The motor runs when you are hurt, longer for more damage. "All" adds your own shots and pickups | All |
 | D-pad lights | Dark while playing, a red flash when you are hurt | On |
-| Music | Experimental: DOOM's music on the buzzer, in one of seven setups (below). The song that is playing starts again in the one you pick | Off |
+| Music | DOOM's music on the buzzer, in one of three setups (below), or off. The song that is playing starts again in the one you pick | OPL |
 
-The buzzer has no bass, and most of a song is bass, so none of them sounds like DOOM on a sound card. Try them and keep the one you like, or none:
+The buzzer has no bass, and most of a song is bass, so none of them sounds like DOOM on a sound card. These are the three that held up when a dozen ways of playing it were compared by ear on the Pager, round against round:
 
 | Music | What plays |
 |-------|------------|
+| OPL | The Sound Blaster's FM chip in software, as DOOM played it in 1993: the chip run at twice the output rate, the bass filtered out before it can distort, and the drums played by the mixer (noise that fades, the hi-hats short) in place of the chip's own, which were lost under everything else |
 | Pulse | The score on two square-wave voices, two octaves up, where the buzzer is loud. The clearest |
-| Pulse+Drums | Three voices, and bursts of noise for the drums, which take one of the voices while they sound |
-| Soft Drums | The two voices of Pulse, and drums on a voice of their own: noise that fades, quieter, the hi-hats short |
-| Blip Drums | The same with a kick and toms that are falling tones |
-| Kick+Snare | Soft Drums without the hi-hats and cymbals |
-| OPL | The Sound Blaster's FM chip in software, as DOOM played it in 1993, with the bass filtered out before it can distort |
-| OPL Fuzz | The same with the bass left in: it comes out as fuzz |
+| Pulse+Drums | The two voices of Pulse, and the same drums on a voice of their own |
 
 All of them play the MIDI music that WADs such as SIGIL and SIGIL II bring, as well as DOOM's own scores. A song written for a whole band has more to say than two voices can: the newest notes win.
 
 The music slider (Options → Sound Volume) starts at the top, because the buzzer is quiet; the effects slider starts in the middle, as in DOOM.
 
-With music on, the sound stream stays open all the time: a few percent of the processor, and up to half a frame a second. With music off none of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
+With music on, the sound stream stays open all the time: 6 % of the processor for OPL and 1 % for the pulse voices, measured on the Pager, and up to half a frame a second. With music off none of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
 
 ## Display and Sound
 
@@ -165,7 +161,7 @@ The engine starts with the display settings that looked best on the Pager. To ch
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
 | `-nointerp` | No motion between game tics |
-| `-music <0..7>` | The music setup a first start begins with: 0 none (default), 1 Pulse, 2 Pulse+Drums, 3 Soft Drums, 4 Blip Drums, 5 Kick+Snare, 6 OPL, 7 OPL Fuzz |
+| `-music <0..3>` | The music setup a first start begins with: 0 none, 1 OPL (default), 2 Pulse, 3 Pulse+Drums |
 | `-nomusic` | No music at all: the Music setting of the Pager extras then does nothing |
 | `-gamevol N` | Both volume sliders at the start (otherwise effects 8, music 15, of 15) |
 | `-nosound` | No sound at all |
@@ -215,10 +211,13 @@ chocolate-doom -iwad doom1.wad -connect 64.227.99.100:2342
 A build:
 1. Downloads the OpenWrt SDK (~400MB, once, into `build/`)
 2. Clones our [doomgeneric fork](https://github.com/lmacken/doomgeneric-pager) into `build/doomgeneric` (once)
-3. Cross-compiles for MIPS (`build/pager/doomgeneric`)
-4. Puts the engine into `payloads/user/games/doom` and writes the checksums
+3. Makes a profile of the engine at play, if its sources have changed since the last one (see below)
+4. Cross-compiles for MIPS with that profile (`build/pager/doomgeneric`)
+5. Puts the engine into `payloads/user/games/doom` and writes the checksums
 
 The engine's source is built as it is. Nothing resets it, so you can work in `build/doomgeneric` and build what is there; `./build.sh update` fetches its branch and moves up to it. `./build.sh build HIRES=0` passes a setting to make (this one builds the 320×200 engine).
+
+The build is profile-guided: the engine is first built with counters in it and plays the shareware demos under emulation, and the compiler then arranges the real build by what ran often (`tools/pgo-profile.sh`). Measured on the Pager, that is 3 % less work per frame; the picture is the same, frame for frame. A profile takes a few minutes and is made again only when the engine's sources change. `./build.sh build PGO=0` builds without one, which is quicker while working on the engine, and so does a host with no emulator (it says so). What is packaged for a release should be a profiled build: it is the one the tests and CI build, and CI reports when the packaged binary is not the one it built.
 
 A deploy copies only the files that differ and compares each copy with the original. It refuses while DOOM is running on the Pager, and keeps the engine it replaces as `doomgeneric.prev`. After the base payloads it installs and deploys the WAD payloads for what is in `wads/`. `PAGER=root@host` names another Pager.
 
@@ -226,6 +225,7 @@ A deploy copies only the files that differ and compares each copy with the origi
 
 - Linux, with `curl`, `git`, `zstd` and `tar`
 - `make`, or `podman`: without `make` the build runs in a rootless podman image, which `tools/setup.sh` makes, once
+- For the profile-guided build, `podman` and `tools/setup.sh` once (the engine is played under qemu-user in its images); without them the build is a plain one
 - On a host that is not x86-64, `qemu-user-static` as well (Fedora: `qemu-user-static-x86`): the SDK's compiler is an x86-64 program
 
 ```bash
@@ -234,9 +234,9 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 134 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 354, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 137 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 357, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
-GitHub Actions runs the quick set, and again under the address sanitizer, on every push to a branch other than `main` and every pull request (`.github/workflows/tests.yml`). `main` on GitHub takes only commits that have passed it: push with `tools/push-main.sh`, which sends the commit to the branch `ci-staging`, waits for the tests and then pushes it to `main`. A plain `git push` of an untested commit is refused. It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
+GitHub Actions runs the quick set, and again under the address sanitizer, on every push to a branch other than `main` and every pull request (`.github/workflows/tests.yml`). `main` on GitHub takes only commits that have passed it: push with `tools/push-main.sh`, which sends the commit to the branch `ci-staging`, waits for the tests and then pushes it to `main`. A plain `git push` of an untested commit is refused. It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. It builds that commit the way `./build.sh build` does, which gives the same binary byte for byte, and warns when the packaged engine is another one. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
 
 ## Screenshots
 

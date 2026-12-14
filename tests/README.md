@@ -9,7 +9,8 @@ what a frame costs. Nothing touches a Pager.
     tests/run             build, run every quick case, compare, report
 
 A whole run takes about two minutes to build (three binaries) and half a
-minute to run. Exit status 0 means nothing failed.
+minute to run; when the engine's sources have changed, a few minutes more
+for a new profile (below). Exit status 0 means nothing failed.
 
     tests/run demo render       only these groups
     tests/run door monkey-e1m3  case names, parts of names, or patterns (fov-*)
@@ -22,6 +23,7 @@ minute to run. Exit status 0 means nothing failed.
     tests/run --history         how the metrics moved over the last whole runs
     tests/run --binary hl=PATH  test a binary built elsewhere
     tests/run -v                every metric, not only the ones that moved
+    PGO=0 tests/run             builds without the profile (below)
 
 ## What is run
 
@@ -34,6 +36,19 @@ touched):
 | `hl` | `HEADLESS=1` | the default 480x222 build with the test backend in place of the panel |
 | `lo` | `HEADLESS=1 HIRES=0` | the 320x200 build, likewise |
 | `dev` | none | the build for the Pager: it has to compile and link, and its size is tracked |
+
+`hl` and `dev` are built the way `./build.sh build` builds the engine:
+profile-guided, with the profile of `tools/pgo-profile.sh` (the engine
+with counters in it plays the shareware demos under qemu; the script has
+the particulars). So the code under test is the code that ships: `dev` is
+the shipped binary byte for byte, and `hl` differs from it in the backend
+and in the padding behind lumps. A profile is made when the engine's
+sources have changed since the last one and kept in `build/pgo/`. The
+build fails if the profile does not fit the sources (one function is known
+not to, and why: see the script). `PGO=0` in the environment builds both
+without a profile, for when the minutes matter more; the references are
+the same either way, since a profile changes how fast the code is and not
+what it does. `lo` is another configuration and is built plain.
 
 The test backend (`doomgeneric_headless.c`) replaces the panel, the buttons
 and the clock. Time advances by a fixed amount per frame, keys are pressed
@@ -71,9 +86,9 @@ The cases, by group (`tests/run --list` names them all):
 |---|---|---|
 | `demo` | 9 | the three demos of the IWAD, at both resolutions; the Pager extras must not change them |
 | `render` | 19 | each display option, the title and wipe, screen sizes, automap, every menu, interpolation |
-| `play` | 27 | scripted play: walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects, the music setting, a level whose song is a MIDI file; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
+| `play` | 29 | scripted play: walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects, the music setting, a level whose song is a MIDI file; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
 | `stress` | 17 | every map and intermission, every map loaded three times, random input on each map at the hard skills, odd frame pacing, the title loop |
-| `sound` | 40 | the sound module rendered to files through `sndlab`: effects, music, each music setup of the Pager extras against the options it stands for, the setup and the drum kit changed while a song plays, and that with music off nothing is audible and no synth runs. MIDI files on the pulse voices: E1M1's song turned into one in four ways (`musmidi.py`), each of which has to come out as the very samples of its MUS score; a pitch wheel that reaches further than a MUS score's; 150 damaged files, which all have to be got through; and the music of SIGIL and SIGIL II when `wads/` has them |
+| `sound` | 41 | the sound module rendered to files through `sndlab`: effects, music, each music setup of the Pager extras against the options it stands for, the setup and the drum kit changed while a song plays, and that with music off nothing is audible and no synth runs. MIDI files on the pulse voices: E1M1's song turned into one in four ways (`musmidi.py`), each of which has to come out as the very samples of its MUS score; a pitch wheel that reaches further than a MUS score's; 150 damaged files, which all have to be got through; and the music of SIGIL and SIGIL II when `wads/` has them |
 | `perf` | 8 | instruction counts, see below |
 | `ext` | 15 | demos and random input on doom.wad, doom2.wad, tnt.wad, plutonia.wad when `wads/` has them; skipped otherwise |
 | `wads` | 219 | what `install-wads.sh` installs, loaded the way its payloads load it: the camera at every thing of every map (`-sweep`) of DOOM, DOOM II, TNT, Plutonia, No Rest for the Living, the Master Levels, SIGIL and SIGIL II (both as Episodes 5 and 6 and as the files that take the place of Episodes 3 and 1), where each level has to load, every view has to draw and no wall or sprite may be left out for want of room in its table; what happens between the maps of No Rest for the Living, the Master Levels, SIGIL and SIGIL II (`-leave`): all of them in order with the secret one, their names, skies, music and par times, then the text and the cast or picture, for the three that the engine has rules of its own for both by their UMAPINFO lump and without it (`-plain`); what the death of the mancubi sets off on the Master Levels' maps 19 and 20; SIGIL and SIGIL II in the episode menu; the hit points of SIGIL II's last boss, in its episode and outside; the compat file of SIGIL with its DEHACKED patch and without; a save on SIGIL II's largest map. All slow (50 s together): `--full` or `'wads-*'`. Skipped where `wads/` lacks the file (the regular SIGIL may be `wads/sigil.wad` or `wads/SIGIL_V1_23.wad`) |
@@ -170,10 +185,12 @@ the sanitizer for undefined behaviour besides
 very one the Pager build's run wrote, and leaks count: the sound code
 gives back what it takes. This is where a WAD's music is read as what it
 is, bytes from anywhere: the damaged MIDI files of `snd-midi-damaged` must
-not make the reader look at a byte that is not theirs. The cases in which
-the OPL player has a part have no twin (`twin=False`): its chip is
-Chocolate Doom's `dbopl.c`, in which the sanitizer for undefined behaviour
-finds seven things, none of them in code that is ours.
+not make the reader look at a byte that is not theirs, on the pulse voices
+or on the OPL player, which is what a first start plays. The OPL chip is
+Chocolate Doom's `dbopl.c`; the seven things the sanitizer for undefined
+behaviour found in it (sums that overflowed, shifts into the sign bit,
+offsets taken through a null pointer, all while its tables are made) are
+written out now as what they always came to, so its cases have twins too.
 
 The test builds differ from the device build in one respect that matters
 here: `HEADLESS=1` puts 128 zeroed bytes behind every lump and composite
@@ -279,6 +296,15 @@ to `ci-staging`, follows the run, and pushes the same commit to `main`
 once it passes; a pull request whose run passed can be merged. The rule
 binds the repository's admins too; to set it aside, disable the ruleset
 under Settings > Rules.
+
+The engine is built there with the profile, as at home: the profile's
+counts come from emulated runs, which repeat exactly, so the runner's
+binaries are the ones built at home. The last step of the workflow
+compares the device binary it built with the packaged one
+(`payloads/user/games/doom/doomgeneric`) and warns when they differ, which
+means the payload was not rebuilt (`./build.sh build`) for the engine
+commit that `engine.rev` names, or was built with `PGO=0`. The profile is
+kept between runs, keyed on the engine commit.
 
 The emulated MIPS runs do not depend on the host, so the references and
 the instruction counts made at home hold on the runner. The `--asan` build

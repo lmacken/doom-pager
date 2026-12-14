@@ -2540,7 +2540,420 @@ known two. The engine as it was before this section (`e2ab1f8`), built the
 same way, reports the same; the Pager build passes all four. Not looked
 into further.
 
+
+## 22. The profile-guided build, measured again and built by default (2026-12-13)
+
+Asked: "it might be worth confirming that PGO is a win for us and then
+integrating it into our build + CI process". Section 17.7 had measured a
+PGO binary on the Pager in November (15% less work per frame at the 25 fps
+cap, 5% more frames uncapped; one run, sound off) and left it unshipped.
+This is the same question on the engine as it is now (`dfddf44`), under
+emulation only: the Pager was not connected.
+
+### 22.1 The old script no longer built
+
+`tools/build-pgo-emu.sh` failed on the device build: "the control flow of
+function 'W_CacheLumpNum' does not match its profile data". The profile
+comes from the test build, which since 20.3 pads its lumps (`LUMP_SLACK`),
+and the device build does not, so that function has other code than its
+counts describe. It is the only one. The build now lets it go without a
+profile (`-Wno-error=coverage-mismatch`) and fails on any other.
+
+### 22.2 What a frame costs
+
+Instructions per frame against the plain build, counted with the suite's
+plugin on timed demos (no checksums, no statistics). Two profiled builds,
+both trained on the shareware IWAD alone (its three demos at 40 ms a frame,
+demo3 once as a timedemo): `-fprofile-use` as it is, and with
+`-fprofile-partial-training`, which is what the build uses (22.3).
+
+| run | in the training | plain | PGO | PGO, partial training |
+|---|---|---|---|---|
+| shareware demo1 | yes | 1,959,870 | -4.5% | -4.5% |
+| shareware demo2 | yes | 1,918,237 | -4.4% | -4.4% |
+| shareware demo3 | yes | 1,955,298 | -4.3% | -4.3% |
+| the same at 25 frames a second | yes | 1,981,551 | -4.3% | -4.3% |
+| the game alone, per tic | yes | 59,120 | -2.9% | -3.0% |
+| DOOM II demo1 | no | 2,102,431 | -5.3% | -5.2% |
+| DOOM II demo2 | no | 2,019,622 | -5.3% | -5.3% |
+| DOOM II demo3 | no | 2,145,650 | -5.4% | -5.3% |
+| TNT demo1 | no | 1,982,703 | -5.0% | -5.0% |
+| TNT demo2 | no | 2,111,852 | -5.1% | -5.1% |
+| Plutonia demo1 | no | 2,326,113 | -5.8% | -5.7% |
+| Plutonia demo2 | no | 2,316,116 | -5.9% | -5.9% |
+| Ultimate DOOM demo4 | no | 2,431,721 | -6.3% | -6.2% |
+
+With the cache model of the suite (tests/README.md: its constants are
+guesses): 6.654 ms a frame becomes 6.45 (-3.0%) on the shareware demo3 and
+6.814 becomes 6.57 (-3.6%) on DOOM II's demo2; instruction-cache misses per
+frame fall from 529 to 424 and from 545 to 421 (-20%, -23%). Launch to
+first frame is 4.5% more instructions (18.5 to 19.4 million).
+
+The gain does not depend on the training set: it is larger on the IWADs
+the profile never saw. It agrees with the uncapped figure from the Pager
+in 17.7 (+5% frames). The 15% at the cap there has no counterpart here;
+it was one run, and wants repeating on the Pager.
+
+The device binary is 894,816 bytes against 1,010,096 (778,096 without
+partial training).
+
+### 22.3 Code the demos do not reach
+
+A profile tells the compiler what is hot; plain `-fprofile-use` also takes
+everything the training never ran for cold and shrinks it. The demos never
+open a menu or the automap, never load a game, read no DEHACKED, meet none
+of DOOM II's monsters, and play with `-nosound`. The suite's 80 quick game
+cases, run again with instructions counted and the test backend's own
+checksums off:
+
+| | median | best | worst | slower than plain |
+|---|---|---|---|---|
+| PGO | -4.3% | -6.5% | +9.2% (`monkey-e1m8`) | 10 of 80 |
+| PGO, partial training | -4.3% | -6.2% | +1.2% (`mapinfo`) | 7 of 80 |
+
+By group, PGO and then with partial training: demo -4.4 / -4.3, ext
+-4.8 / -5.1, play -3.2 / -2.9, render -3.7 / -3.8, stress -0.3 / -3.1. The
+random-input runs (`monkey-*`, which die, restart levels and wander into
+menus) are 3 to 9% slower with plain PGO and 1 to 3% faster with partial
+training, which compiles what was never run as it would be without a
+profile. The seven that stay slower with it are short runs that parse a
+MAPINFO or DEHACKED lump at the start, by 0.1 to 1.2%.
+
+The sound code is not in the profile at all. Linked from each build's own
+objects into `tools/sndlab` and counted on five scenes (millions of
+instructions; the files written are identical):
+
+| scene | plain | PGO | PGO, partial training |
+|---|---|---|---|
+| effects (`combat`) | 39.5 | 39.1 | 39.1 |
+| pulse music | 43.1 | 42.7 | 42.7 |
+| pulse music, drums | 43.3 | 42.8 | 42.8 |
+| OPL music | 133.8 | 136.1 | 133.9 |
+| a fight over pulse music | 62.9 | 62.4 | 62.4 |
+
+So sound neither gains nor, with partial training, loses. Training with
+sound on would need the test backend to run the mixer; not done.
+
+A trap for whoever measures this again: the suite's ordinary cases print a
+checksum of every frame, which is 600,000 instructions a frame of the test
+backend's own work, and that code comes out slower in a profiled build by
+about what the game gains. Counted with checksums on, PGO looks like no
+gain at all. The Pager never runs that code.
+
+### 22.4 The same binary every time
+
+The counts come from emulated runs on a virtual clock, and repeat exactly:
+two profiles made from scratch differ in three bytes per `.gcda` file (a
+time stamp) and give the same binaries byte for byte. The binary of
+`./build.sh build`, the suite's `dev` build and a third build in another
+folder, each from a profile of its own, are one file (sha256 `c6bb4508`).
+No build path is in the binary. So CI can build what ships, and check it.
+
+The whole quick suite passes on the profiled test build: 134 cases, every
+checksum of the game's state and of the picture as recorded. A profile
+changes how fast the code is, not what it does.
+
+### 22.5 What was built
+
+- `tools/pgo-profile.sh` makes the profile (instrumented build, four
+  runs, six since 22.8, about 3.5 minutes on this laptop) and keeps it in `build/pgo/`
+  under a key of what it depends on, so it is made again only when the
+  engine's sources, the compiler or the script change. It hands the
+  profile to a build (`--into OBJDIR`) and checks the build's log
+  afterwards (`--check`).
+- `./build.sh build` is profile-guided where the host has the emulator,
+  and says so where it has not; `PGO=0` builds plain, `PGO=1` insists.
+  `./build.sh status` says which the last build was.
+- `tests/run` builds `hl` and `dev` with the same profile (`PGO=0` in the
+  environment: without), so the suite and CI test the code that ships.
+- The workflow keeps the profile between runs and, as its last step,
+  compares the device binary it built with the packaged one: a warning
+  when they differ.
+- `tools/build-pgo-emu.sh` is now a few lines on top of that, for a
+  profiled binary beside the plain one in the Lab payloads.
+
+### 22.6 Measured on the Pager (2026-12-13, evening)
+
+Asked the same day: "build the most efficient PGO binary and deploy it to
+the pager". The build with partial training is the one: as fast in play as
+plain PGO, and not slower outside it (22.3). It was packaged and deployed
+(sha256 `c6bb4508`, the binary the suite had passed on), and then timed
+against the plain build with `tools/bench-lab.sh`, both binaries built
+that day from the same sources, sound off, one run each. Raw logs:
+`perf/results/lab-2026-12-13/`.
+
+| run (`-playdemo demo3`, 11 s) | panel fps (min) | push ms | work ms/frame |
+|---|---|---|---|
+| 5 Doors, plain | 25.0 (23.3) | 40.0 | 10.1 |
+| 5 Doors, PGO | 25.2 (25.0) | 39.6 | 9.5 |
+| Default (HUD, sky), plain | 25.2 (25.0) | 39.5 | 10.0 |
+
+Uncapped (`-timedemo demo3 -uncap`): 88.7 fps plain (842 tics of real
+time), 92.0 fps PGO (812): 3.7% faster.
+
+Reading:
+
+- Raw speed is up 3.7%, which is what the instruction counts said (4.3% on
+  this demo).
+- At the cap the difference is smaller than one run can show. Second by
+  second PGO is 0.54 ms lower (5%, standard error 0.38 ms), but one second
+  of the plain run stood at 14.6 ms against 10 around it (the same second
+  the panel dropped to 23.3 fps: something else ran), and without that
+  second it is 0.18 ms (2%, standard error 0.13 ms). PGO was the lower in
+  7 of the 11 seconds.
+- The 15% of 17.7 did not come back. The plain build is faster now than
+  it was then (10.1 ms against 11.6), and that figure was one run as well.
+- The frame rate is the panel's, as before: 25 fps either way.
+
+One odd figure from the same run, not looked into: uncapped with
+`-fov 90` the plain build made 62.5 fps, against 85.0 in 17.7 and 88.7
+without the option here. Capped, the same variant was ordinary (9.7 ms).
+
+### 22.7 Not done
+
+- Sound was off in every timed run, on the Pager and under emulation.
+- CI's last step, the packaged binary against the one built there, has
+  not run on GitHub yet: whether the runner's build is the same file as
+  the one made at home is expected and not seen.
+- `tests/golden/metrics.json` was recorded again with the build of 24
+  (it held the figures of an older, plain build, 19% over for a frame),
+  and with it the table limits and free memory that every reference
+  notes, which dated from before the larger tables of 20.6.
+- The suite builds `lo` (320x200) plain. `./build.sh build HIRES=0` makes
+  a profile for that configuration (the key covers the make variables):
+  the profile and a build with it were made once with the script and
+  passed its check, and nothing was measured on it.
+
+
+## 23. Where a frame's instructions go, and 12% fewer of them (2026-12-13)
+
+After the Pager's figures for the profiled build (22.6): "even 3-4% matters
+on this small device -- so let's keep going with the fastest most
+efficient options". Under emulation again; the suite's counts, on the
+profiled build of 22 as the base (1,870,990 instructions a frame on the
+shareware demo3).
+
+### 23.1 Build options on top of the profile
+
+Each built with its own profile (`build/pgo-work/pgo.sh`, `COMMON=`) and
+counted on the fifteen runs of 22.2; the range over them:
+
+| change | instructions a frame | modelled ms |
+|---|---|---|
+| `-O2` in place of `-O3` | +3.4 to +5.0% | +1.7 to +2.2% |
+| `-fno-unroll-loops` | +10.6 to +13.0% | +7.9% |
+| `-flto-partition=one` | +0.1 to +1.3% | +0.6% |
+| more inlining (`max-inline-insns-single=200`, `-auto=60`, growth 80) | -0.2 to +0.1% | -0.2% |
+| `-fno-modulo-sched` | 0 | 0 |
+| `NO_GCC_PREFETCH=1` | -0.1 to -0.4% | -0.2% |
+| two random-input runs added to the training | -0.1 to -0.7% | 0 |
+| unrolling to 16 times, 400 instructions (default 8, 200) | -1.4 to -2.0% | -1.2% |
+| unrolling to 32 times, 800 instructions | -1.6 to -2.7% | -1.2% |
+| the 16 with `-funroll-all-loops`, or with more peeling | as the 16 | as the 16 |
+
+Taken: unrolling to 16 (in `Makefile.mipsel`; 32 costs code and gains no
+modelled time) and the wider training (`tools/pgo-profile.sh`: two maps
+with `-monkey`, which is reproducible like the demos). The prefetch option
+was decided on the Pager in section 2 and is left alone. The binary
+already was non-PIC (7,381 direct `jal`, six loads through `gp`), uses the
+DSP extension's indexed loads, `madd`, conditional moves and
+branch-likely, and has no stack protector: nothing to fetch there.
+
+### 23.2 A profile by function
+
+`build/pgo-work/prof/hotfn.c` is a second plugin for the emulator: for
+every translated block how often it ran and how many data-cache misses its
+loads and stores caused (the suite's cache model), from the first frame
+marker on. The same build linked without stripping gives the symbols, and
+with `-g` (the stripped binary is the tested one, byte for byte, both
+times) `addr2line -i` gives the function as written under the inlining.
+Demo3, per frame, profiled build of 22:
+
+| function | instructions | share | data-cache misses |
+|---|---|---|---|
+| `blit_native` (the frame to the panel's format) | 594,828 | 31.4% | 10,501 (45%) |
+| `R_DrawColumn` | 495,425 | 26.1% | 4,924 |
+| `R_DrawSpan` | 289,092 | 15.2% | 1,728 |
+| `R_RenderSegLoop` | 143,963 | 7.6% | 872 |
+| `V_DrawPost` (2D patches: the HUD, messages) | 70,051 | 3.7% | 178 |
+| `R_MapPlane`, `R_MakeSpans`, `R_DrawPlanes` | 76,905 | 4.1% | 611 |
+| `R_DrawMaskedColumn` | 20,755 | 1.1% | 108 |
+| `V_UseShiftLayout` | 17,388 | 0.9% | 68 |
+| `P_MobjThinker` | 15,913 | 0.8% | 1,286 |
+| everything else | 172,037 | 9.1% | 3,057 |
+
+Three loops that touch every pixel are 73% of a frame. The game's own
+logic is 3%.
+
+### 23.3 Four changes in the engine
+
+- **The blit, 5 instructions a pixel to 4.** The loop compiled to load
+  byte, double, add, load halfword, store. The 24KEc has an indexed
+  halfword load (`lhx`), which the compiler does not pick for an unsigned
+  table by itself (reading the table as signed is folded away again); asked
+  for by name (`__builtin_mips_lhx`, behind a macro that is plain indexing
+  for any other compiler) it is load byte, double, `lhx`, store. The
+  backend's share falls from 582,347 to 469,069 instructions a frame:
+  5.9% of the frame.
+- **The HUD's layout tables.** `V_UseShiftLayout` rebuilt two tables of
+  522 entries at each of the HUD's four positions, every frame. The last
+  eight pairs are kept now.
+- **Shifted patches take a direct path.** Under a shift layout a patch
+  pixel is one buffer pixel; `V_DrawPost` went through the general scaling
+  loops for it. Together with the tables: 2.2% of the frame.
+- **The span's texture index as a bit-field insertion.** Two shifts, a
+  mask and an or become shift, shift, `ins` (MIPS32r2; the plain
+  expression elsewhere): one instruction less a floor or ceiling pixel,
+  1.8% of the frame.
+
+All four leave every frame as it was: the suite passes as before.
+
+### 23.4 Together
+
+`./build.sh test --asan` on the lot: 247 cases pass. Shareware demo3:
+
+| build | instructions a frame | modelled ms | device binary |
+|---|---|---|---|
+| plain, as released | 1,955,298 | 6.654 | 1,010,096 |
+| profiled (22; on the Pager since 2026-12-13) | 1,870,990 | 6.454 | 894,816 |
+| this section | 1,644,900 | 5.971 | 936,752 |
+
+15.9% fewer instructions than the plain build and 12.1% fewer than the
+profiled one; 10.3% and 7.5% by the cache model. The same demo at 25
+frames a second: 1,670,362 against 1,896,624. The 320x200 build, which is
+not profiled, gains 2.6% from the blit and the span.
+
+### 23.5 On the Pager
+
+Deployed on 2026-12-13 (sha256 `acc2e3ed`) and timed there against the
+plain build and the profiled build of 22, all three of the same day:
+`build/pgo-work/bench3.sh`, demo3 as shipped (HUD and sky), sound off, each
+build twice at the panel's pace and twice uncapped, in turn. Raw logs:
+`perf/results/lab-2026-12-13b/`.
+
+| build | work ms/frame at the cap (two runs) | uncapped fps (two runs) |
+|---|---|---|
+| plain | 10.15 (10.21, 10.08) | 88.4 (88.2, 88.7) |
+| profiled (22) | 9.81 (9.78, 9.85) | 91.3 (91.3, 91.3) |
+| this section | 9.32 (9.26, 9.37) | 93.5 (92.7, 94.4) |
+
+Second by second over the same demo, 22 seconds a pair: the profile is
+0.33 ms less work a frame (3.3%, standard error 0.08 ms), this section
+another 0.50 ms (5.0%, standard error 0.07; lower in 21 of the 22
+seconds), together 0.83 ms (8.2%; lower in every second). Uncapped: 3.3%
+and 5.8% more frames. The panel still shows 25 a second, at 39.5 ms a
+push.
+
+The instruction counts said 16%, and the Pager says 8%. The absolute
+figures agree: 310,000 instructions less are some 0.7 ms at this clock,
+and 0.83 ms is what went. But a frame costs the Pager 10 ms where the
+counts and the cache model make it 6.7: about 4 ms of every frame are not
+instructions of the game's (memory, the kernel's side of the panel push),
+and no compiler option touches those. Percentages from the emulator are
+of the smaller figure.
+
+### 23.6 What is left, and the large one
+
+- `V_DrawPost`'s general path (message text, scaled art) is still some
+  45,000 instructions a frame while a message shows.
+- `R_RenderSegLoop` (7.6%) was not looked at.
+- The blit is now at its floor for a lookup per pixel, and is still a
+  quarter of the frame (and nearly half its data-cache misses), all of it
+  to copy a picture that exists already into another format and
+  orientation. Drawing the 3D view straight into the panel's buffer, 16
+  bits a pixel, turned as the panel is, would cost one instruction more a
+  pixel drawn (some 110,000 a frame) and save the pass (469,000): about a
+  fifth of what a frame costs now. It means 16-bit light tables rebuilt at
+  a palette change, the 2D layer composited over the view, the spectre
+  effect done on colours instead of palette indices (not pixel-identical),
+  and the 320x200 build keeping the old path. Put off until after the
+  release ("let's back-burner the panel drawing optimization for after
+  this release").
+
+
+## 24. Sound for the release: what the ears chose (2026-12-13)
+
+Asked on 2026-12-12: "I lean towards making our existing setup better using
+intelligent sound engineering ... We want to figure out the best way to
+make this thing sound good." Two days of measuring and building followed
+(the buzzer's response and what follows from it are in the report "Pager
+buzzer sound analysis"; the candidates lived in a worktree of the engine),
+and two rounds of blind listening on the Pager settled it. This section is
+the outcome; the measurements stay where they are.
+
+### 24.1 The rounds
+
+Sound Lab 5 and 6 (`build/sound-eng/make-lab5.sh`, `make-lab6.sh`): a clip
+through a few setups in random order, pick one, the next round builds on
+the pick. Lab 6 played 36 s cut from where a song's drums are in full
+swing (its first version played E1M1 from the top, sixteen seconds of
+guitar before the kit, and was sent back).
+
+| round | picked | over |
+|---|---|---|
+| notes of the pulse voices | square waves at one level, as they were | width and level chosen per note; a burst at the resonance per period, short and long |
+| two notes at once | the clipper, as it was | a look-ahead limiter |
+| the start of a sound | a 32 ms lead-in | none |
+| tone | the boost at 2.7 kHz, as it was | at 3.4 and 4.2 kHz |
+| drums under OPL | the mixer's soft noise kit in place of the chip's own | the chip's own; two kits made for the resonance ("thump", "chirp") |
+| drums under the pulse voices | the soft noise kit | the same two |
+| drum level | as it was | louder, softer |
+| the melody under a drum | steady | stepping back for a kick or snare |
+| the OPL chip | DBOPL at twice the output rate | DBOPL at the output rate; Nuked OPL3, with the kit and with its own drums |
+| synth | OPL | the pulse voices (twice, in both labs) |
+
+Everything that had measured better and was new lost: notes evened to a
+spread of 1.9 dB against 4.2, bursts 4 to 6 dB louder, the limiter's 4 to
+5 dB less of what belongs to neither note, drums that stood 13 to 18 dB
+over the music against the soft kit's 8 to 10, the chip that is exact to
+the hardware. What won beside what there was: the lead-in (a note out of
+silence comes up in 2 ms instead of 20), the chip run at twice the rate,
+and the drums taken out of the chip, where they went through its
+high-pass and clipper with everything else, and played by the mixer after
+it. OPL, called "really nasty" in the game two days before, was picked
+over the pulse voices both times once it could be heard side by side.
+
+### 24.2 What went into the engine
+
+`0e2ce7b`: `-music <0-3>`, where there were seven setups and none on at a
+first start. 1 is what a first start plays: OPL at twice the rate
+(`-musos 2`), its bass filtered ahead of the clipper as before, its
+percussion from the soft kit (`-opldrums 2`). 2 is two pulse voices, 3
+those and the soft kit. `-sndpreroll` is 32 by default. Nothing of what
+lost is in it. The port from the worktree writes, for the picked options,
+the very files the lab's binary wrote (18 renders).
+
+On the Pager the first setup takes 6.4% of the processor (1.27 s for 20 s
+of E1M9; OPL as it was 4.7%, the pulse voices 1.1%, no music 0.9%, which
+is the output chain). Nuked OPL3 would have been about 40%: nine to
+eleven times DBOPL's instructions, since it runs at the chip's own 49,716
+Hz whatever the output rate.
+
+`ccc7703`: the seven things the sanitizer for undefined behaviour found
+in `dbopl.c` (all while its tables are made) are written out as what they
+came to. The chip writes the files it wrote; its cases have sanitizer
+twins now, the 150 damaged MIDI files on the OPL player among them.
+
+### 24.3 Checked
+
+- The whole suite as CI runs it: 260 cases (137 and their sanitizer
+  twins). `--full` on the Pager build: 357. `--full --asan` adds the four
+  findings of 21.6 on SIGIL II's maps 2 and 4, which are the original
+  game's and were there before.
+- Each setup against the options that make it up, the MIDI cases against
+  what they were, and "off" still running nothing.
+- Not checked by a test: the lead-in, which is in the device's stream
+  code (measured with the microphone: a steady note restarted ten times). Not heard in
+  the game by the one who picked: the picks were made on clips.
+
+### 24.4 Left out, and where it is
+
+In the engine worktree `build/sound-eng/engine` (branch `sound-eng`,
+never committed), behind options: `-museven`, `-musburst`, `-sndlimit`,
+`-muslimit`, the kits 5 and 6, `-musdrumgain`, `-musdrumduck`,
+`-oplcore nuked` with Nuked-OPL3-fast as Chocolate Doom has it.
+
 ---
 
-*Last updated: 2026-11-28*
+*Last updated: 2026-12-13*
 *Optimization research conducted via systematic A/B testing*
