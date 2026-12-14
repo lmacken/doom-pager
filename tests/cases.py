@@ -15,6 +15,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 
 from harness import Case, ROOT
 import wadpatch
@@ -28,6 +29,7 @@ MINUS, EQUALS, PAUSE, BACKSPACE = 45, 61, 255, 127
 
 GROUPS = {
     "demo": "the demos in the IWAD have to play tic for tic as they did",
+    "payload": "what the payloads ask of the Pager, on firmware old and new (no engine runs)",
     "render": "what the screen shows, in each display mode",
     "play": "scripted situations: the Pager extras, saving, the menus",
     "stress": "longer and rougher: every map, random input, odd frame pacing",
@@ -592,6 +594,134 @@ case("perf-cache", "perf", "-timedemo demo3", end="demo", hash=0, stats=False,
      perf="cache", doc="... with cache misses modelled")
 
 
+# ---- payload ----
+#
+# The payloads of the release, run here against stand-ins for the Pager's
+# commands and services that write down what they are asked: what a
+# payload does to the Pager before the game and after it, on firmware old
+# and new, whatever becomes of the game.
+
+PAYLOADS = ROOT / "payloads/user/games"
+PAGER_COMMANDS = ("LOG", "WAIT_FOR_INPUT", "START_SPINNER", "STOP_SPINNER", "TEXT_PICKER",
+                  "NUMBER_PICKER", "IP_PICKER")
+# what firmware 1.0.8, 1.1.2 and later added
+NEW_COMMANDS = ("ERROR_DIALOG", "UI_TAKEOVER", "UI_RELEASE", "PINEAPPLE_PINEAPD_STOP",
+                "PINEAPPLE_PINEAPD_RESPAWN")
+SERVICES = ("php8-fpm", "nginx", "bluetoothd", "pineapplepager", "pineapd")
+
+
+def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopped=False):
+    """
+    setup: a folder that is the Pager as a payload sees it. Every command
+    and every service adds a line to calls.txt. takeover and game are the
+    exit codes of UI_TAKEOVER and of the engine. stopped: the payload is
+    told to end while the game runs (as "stop payload" does).
+    """
+    def setup(out):
+        def tool(path, body=""):
+            # (one line a call, whatever it was given)
+            path.write_text('#!/bin/bash\na="$*"; a="${a//$\'\\n\'/ }"\n'
+                            'echo "$(basename "$0")${a:+ $a}" >> "%s/calls.txt"\n%s' % (out, body))
+            path.chmod(0o755)
+        for d in ("bin", "initd", "home"):
+            (out / d).mkdir()
+        for name in PAGER_COMMANDS + (NEW_COMMANDS if firmware == "new" else ()):
+            tool(out / "bin" / name, f"exit {takeover}\n" if name == "UI_TAKEOVER" else "")
+        for name in SERVICES:
+            tool(out / "initd" / name)
+        if engine:
+            tool(out / "home/doomgeneric", ("kill -TERM $PPID\nsleep 0.3\n" if stopped else "")
+                 + f"echo 'the last line of the game log'\nexit {game}\n")
+        if wad:
+            (out / "home/doom1.wad").write_bytes(b"IWAD")
+    return setup
+
+
+def payload_calls(*expected, any_order=()):
+    """
+    The payload asked the Pager for exactly this, in this order (first
+    words of the lines of calls.txt; a line may give the arguments too).
+    any_order: what it starts in the background at the end.
+    """
+    def check(run):
+        # (what the payload starts in the background may still be on its way)
+        for _ in range(30):
+            got = (run.dir / "calls.txt").read_text().splitlines() if (run.dir / "calls.txt").exists() else []
+            if len(got) >= len(expected) + len(any_order):
+                break
+            time.sleep(0.1)
+        tail = sorted(got[len(expected):])
+        head = got[:len(expected)]
+        ok = len(head) == len(expected) and all(g == e or g.startswith(e + " ") for g, e in zip(head, expected))
+        if not ok or tail != sorted(any_order):
+            return ["the payload asked for:  " + ", ".join(got),
+                    "expected:  " + ", ".join(expected) + (" and then, in any order: " + ", ".join(sorted(any_order)) if any_order else "")]
+    return check
+
+
+def payload_case(name, doc, payload="doom", expect=(), any_order=(), **stage):
+    case(name, "payload", f"{PAYLOADS}/{payload}/payload.sh", program="script", end="quit", golden=False,
+         hash=0, stats=False, timeout=60, env={"_PAYLOAD_HOME": "{out}/home", "INITD": "{out}/initd"},
+         setup=pager_stage(**stage), check=payload_calls(*expect, any_order=any_order), doc=doc)
+
+
+BEFORE = ("LOG DOOM", "WAIT_FOR_INPUT")
+payload_case("payload-ui", "firmware with UI_TAKEOVER: the screen is borrowed, the Pager's program stays",
+             expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
+                              "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
+             any_order=("bluetoothd start", "LOG DOOM exited."))
+payload_case("payload-ui-error", "... and when the game stops with an error, the Pager shows its last words",
+             game=255,
+             expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
+                              "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
+             any_order=("bluetoothd start", "LOG red DOOM stopped (exit 255): the last line of the game log",
+                        "ERROR_DIALOG DOOM stopped: the last line of the game log"))
+payload_case("payload-ui-stopped", "... and when the payload is stopped during the game, the Pager still gets everything back",
+             stopped=True,
+             expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
+                              "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
+             any_order=("bluetoothd start",))
+payload_case("payload-ui-refused", "the Pager refuses the takeover: its program is stopped, as on old firmware",
+             takeover=1,
+             expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "php8-fpm stop", "nginx stop", "pineapplepager stop",
+                              "pineapd stop", "doomgeneric -iwad"),
+             any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
+                        "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"))
+payload_case("payload-old", "firmware before 1.1.2: the Pager's program is stopped for the game and started after it",
+             firmware="old",
+             expect=BEFORE + ("START_SPINNER Loading DOOM...", "bluetoothd stop", "php8-fpm stop", "nginx stop",
+                              "pineapplepager stop", "pineapd stop", "doomgeneric -iwad"),
+             any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
+                        "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"))
+payload_case("payload-no-wad", "no WAD: an error on the Pager's screen, and nothing is taken from the Pager",
+             wad=False, expect=("LOG red ERROR: No .wad file found", "ERROR_DIALOG DOOM: No .wad file found"))
+payload_case("payload-deathmatch", "the deathmatch payload takes the screen and gives it back the same way",
+             payload="doom-deathmatch",
+             expect=("TEXT_PICKER", "NUMBER_PICKER", "bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP",
+                     "doomgeneric -iwad", "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
+             any_order=("bluetoothd start", "LOG DOOM exited."))
+
+
+def payload_block(run):
+    """The takeover lines of every payload are the ones tools/pager-lib.sh prints."""
+    block = run.out
+    bad = []
+    for path in sorted(PAYLOADS.glob("*/payload.sh")):
+        text = path.read_text()
+        if "tools/pager-lib.sh" not in text:
+            continue                    # not one of the release's
+        a = text.index("\n", text.index("# >>> the screen")) + 1
+        b = text.index("# <<< from here on")
+        if text[a:b] != block:
+            bad.append(f"{path.relative_to(ROOT)}: its takeover lines are not those of pager_payload_takeover")
+    return bad
+
+
+case("payload-block", "payload", "-c '. {root}/tools/pager-lib.sh && pager_payload_takeover'", program="script",
+     end="quit", golden=False, hash=0, stats=False, timeout=60, check=payload_block,
+     doc="the payloads hold the takeover lines of tools/pager-lib.sh, word for word")
+
+
 # ---- render ----
 
 def demo_look(name, demo, options, tic, doc, **kw):
@@ -602,6 +732,12 @@ def demo_look(name, demo, options, tic, doc, **kw):
 
 demo_look("sbar-stretch", "demo3", "-sbar stretch", 350, "status bar stretched over the width")
 demo_look("sbar-1x", "demo3", "-sbar 1x", 350, "status bar at its own size, centred")
+# The same as a Pager extra kept in extras.cfg: every frame of the demo has
+# to be the one the option draws.
+for name, value, twin in (("statusbar-kept", 1, "sbar-stretch"), ("statusbar-kept-1x", 2, "sbar-1x")):
+    demo_look(name, "demo3", "-features {out}/extras.cfg", 350,
+              f"the status bar setting kept in the file ({value}): what -sbar draws", same_pix=twin,
+              setup=lambda out, v=value: (out / "extras.cfg").write_text(f"statusbar {v}\n"))
 demo_look("sky-vanilla", "demo2", "-sky vanilla", 1867, "DOOM's own sky projection")
 demo_look("sky-cyl", "demo2", "-sky cyl", 1867, "the sky as a far cylinder")
 demo_look("old-defaults", "demo1", "-sbar stretch -sky vanilla", 2862,
@@ -721,6 +857,18 @@ case("music-menu", "play",
                   feature("music", 0), feature("autouse", 1), feature("autosave", 1)),
      doc="the music setting: OPL to begin with, each change reaches the sound code and the file; "
          "the music slider starts at 15")
+# Options, Pager extras, down to Status bar: the bar, out of the menu; back
+# in (the menus remember where one was), the bar at its own size, out; back
+# in, the HUD again, out
+BAR_MENU = [(40, ESC), (46, DOWN), (52, ENTER), (58, UP), (64, ENTER),
+            (70, DOWN), (76, DOWN), (82, DOWN), (88, DOWN), (94, DOWN), (100, RIGHT), (106, ESC),
+            (120, ESC), (126, ENTER), (132, ENTER), (138, RIGHT), (144, ESC),
+            (160, ESC), (166, ENTER), (172, ENTER), (178, RIGHT), (184, ESC)]
+case("statusbar-menu", "play", "-warp 1 1 -features {out}/extras.cfg " + keys(*BAR_MENU),
+     tics=200, keyframes=(103, 115, 153, 193),
+     check=feature("statusbar", 0),
+     doc="the status bar setting changed in the menu while the game runs: the bar, the bar at its "
+         "own size, the HUD again")
 case("music-kept", "play", "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg",
      tics=40, sound=True, setup=lambda out: (out / "extras.cfg").write_text("music 3\n"),
      check=music_setups(3), doc="... and a setup that was kept is the one the next start plays")

@@ -72,33 +72,68 @@ pager_sync_file() {
 }
 
 # pager_payload_takeover: prints the lines of a game payload (bash, run on
-# the Pager) that hand the screen and the buzzer to the game: the Pager's
-# own services are stopped, and however the payload ends after that they
-# are started again, the vibration motor is off and the D-pad lights are as
-# they were found. For the generators (make-lab-payloads.sh,
-# make-sound-lab.sh) to put ahead of the line that starts the game.
+# the Pager) that hand the screen, the buttons and the buzzer to the game,
+# and that give them back however the payload ends after that, with the
+# vibration motor off and the D-pad lights as they were found. For the
+# generators (make-lab-payloads.sh, make-sound-lab.sh) to put ahead of the
+# line that starts the game; the payloads of the release hold the same
+# lines between two marks, and the suite fails when they differ (the
+# payload-block case).
 pager_payload_takeover() {
     cat <<'TAKEOVER'
+# Firmware 1.1.2 and later hand the screen and the buttons to a payload
+# (UI_TAKEOVER) and take them back (UI_RELEASE) with the Pager's own
+# program still running: nothing has to start again after the game, the
+# log and the dialogs work the moment it ends, and the web interface stays
+# up throughout. On older firmware, or if the Pager says no, its program
+# is stopped for the game and started again after it. Bluetooth and
+# PineAP's scanning stop for the game either way: it shares one small
+# processor with them.
+#
+# (INITD: where the services' scripts are. The tests put stand-ins there.)
+: "${INITD:=/etc/init.d}"
+
 # the D-pad lights as they are now, to put back afterwards
 LEDS=$(for f in /sys/class/leds/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
+TOOK=
 
-# However this script ends from here on, the Pager gets its services back,
-# the motor is off and the lights are as they were. (bash acts on a signal
-# only once the game has ended: to stop a game that hangs, kill the game.)
+# However this script ends from here on, the Pager gets its screen and its
+# services back, the motor is off and the lights are as they were. (bash
+# acts on a signal only once the game has ended: to stop a game that
+# hangs, kill the game.)
 restore() {
     trap - EXIT
     { echo 0 > /sys/class/gpio/vibrator/value; } 2>/dev/null
     for kv in $LEDS; do { echo "${kv##*=}" > "${kv%=*}"; } 2>/dev/null; done
-    /etc/init.d/bluetoothd start 2>/dev/null &
-    /etc/init.d/pineapplepager start 2>/dev/null &
-    /etc/init.d/pineapd start 2>/dev/null &
+    if [ "$TOOK" = ui ]; then
+        PINEAPPLE_PINEAPD_RESPAWN on >/dev/null 2>&1
+        # (should the Pager's program not answer, starting it again gives
+        # the screen back as well)
+        UI_RELEASE >/dev/null 2>&1 || "$INITD/pineapplepager" restart 2>/dev/null
+    elif [ "$TOOK" = service ]; then
+        "$INITD/php8-fpm" start 2>/dev/null &
+        "$INITD/nginx" start 2>/dev/null &
+        "$INITD/pineapplepager" start 2>/dev/null &
+        "$INITD/pineapd" start 2>/dev/null &
+    fi
+    "$INITD/bluetoothd" start 2>/dev/null &
+    TOOK=
 }
 trap restore EXIT
 trap 'exit 1' HUP INT TERM
 
-/etc/init.d/bluetoothd stop 2>/dev/null
-/etc/init.d/pineapplepager stop 2>/dev/null
-/etc/init.d/pineapd stop 2>/dev/null
+"$INITD/bluetoothd" stop 2>/dev/null
+if command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
+    TOOK=ui
+    PINEAPPLE_PINEAPD_STOP >/dev/null 2>&1
+else
+    TOOK=service
+    # (the web interface of firmware 1.x; 2.0 and later have neither)
+    "$INITD/php8-fpm" stop 2>/dev/null
+    "$INITD/nginx" stop 2>/dev/null
+    "$INITD/pineapplepager" stop 2>/dev/null
+    "$INITD/pineapd" stop 2>/dev/null
+fi
 sleep 0.5
 TAKEOVER
 }

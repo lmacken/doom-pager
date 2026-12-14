@@ -130,7 +130,7 @@ class Case:
     sound: bool = False         # the game's sound code runs (the case gives it -sndtrace)
     slow: bool = False          # only with --full, or when asked for by name
     timeout: int = 300
-    program: str = "doom"       # or "sndlab"
+    program: str = "doom"       # or "sndlab", or "script": args is a bash command line, run here
     golden: bool = True         # has references of its own (the --asan twins have not)
     twin: bool = False          # sndlab: with --asan, also on the sanitizer build
     needs: tuple = ()           # other files, from the repository's top; skipped without them
@@ -375,6 +375,8 @@ def run_case(case, recipes):
             return run
     if case.setup:
         case.setup(out)
+    if case.program == "script":
+        return run_script(run)
     argv = command(case, out, recipes)
     (out / "command.txt").write_text(" ".join(shlex.quote(a) for a in argv) + "\n")
     started = time.time()
@@ -389,6 +391,30 @@ def run_case(case, recipes):
         read_game(run)
     if case.perf:
         read_counts(run)
+    return run
+
+
+def run_script(run):
+    """
+    A shell script of the repository, run on this machine with nothing in
+    its PATH but the system's tools and what the case's setup put in the
+    run's bin folder. What it did is in the files it leaves: the case's
+    check reads them.
+    """
+    case, out = run.case, run.dir
+    fmt = {"out": str(out), "root": str(ROOT)}
+    env = {"PATH": f"{out}/bin:/usr/bin:/bin", "HOME": str(out), "TMPDIR": str(out)}
+    env.update({k: v.format(**fmt) for k, v in case.env.items()})
+    argv = ["timeout", "-s", "KILL", str(case.timeout), "bash"] + shlex.split(case.args.format(**fmt))
+    (out / "command.txt").write_text(" ".join(shlex.quote(a) for a in argv) + "\n")
+    started = time.time()
+    with open(out / "out.txt", "wb") as o, open(out / "err.txt", "wb") as e:
+        run.rc = subprocess.run(argv, cwd=out, env=env, stdout=o, stderr=e,
+                                stdin=subprocess.DEVNULL).returncode
+    run.wall = time.time() - started
+    run.out = (out / "out.txt").read_text(errors="replace")
+    run.err = (out / "err.txt").read_text(errors="replace")
+    run.ending = "timeout" if run.rc == 137 else "quit"
     return run
 
 
