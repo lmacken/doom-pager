@@ -1,20 +1,17 @@
 #!/bin/bash
 #
-# build-pgo-emu.sh - profile-guided build of the native-resolution binary,
-# with the profile gathered under emulation instead of on the Pager.
+# build-pgo-emu.sh - a profile-guided build of the engine beside the plain
+# one, for comparing the two on the Pager (tools/make-lab-payloads.sh takes
+# it as doom-native-pgo, tools/bench-lab.sh times it).
 #
-#   1. build an instrumented HEADLESS binary (-fprofile-generate)
-#   2. play the built-in demos through it under qemu-user at the Pager's pace
-#      (40 ms frames, interpolation on) plus two one-frame-per-tic runs
-#   3. rebuild the real binary with -fprofile-use      -> doomgeneric-hires-pgo
-#      and a headless one from the same profile, for    -> doomgeneric-hl-hi-pgo
-#      checking that it still renders the same frames
-#      (with HIRES=0: doomgeneric-sdk-pgo and doomgeneric-hl-lo-pgo)
+# ./build.sh build is profile-guided itself now and does not need this.
+# The profile is the same one: tools/pgo-profile.sh makes it and has the
+# particulars. This leaves, in the engine's folder:
 #
-# The framebuffer backend (doomgeneric_linuxvt.c) is not in the profile; it
-# is compiled as usual. Takes about ten minutes. Stops at the first build
-# that fails, and leaves no binary of an earlier run behind to be mistaken
-# for this one's.
+#   doomgeneric-hires-pgo    the device binary
+#   doomgeneric-hl-hi-pgo    the same code with the test backend, to check
+#                            under emulation that it draws the same frames
+#   (with HIRES=0: doomgeneric-sdk-pgo and doomgeneric-hl-lo-pgo)
 #
 # Usage: tools/build-pgo-emu.sh [extra make variables]
 #        (default HIRES=1, the native build; pass HIRES=0 for 320x200)
@@ -22,53 +19,35 @@
 set -e
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$R/build/doomgeneric/doomgeneric"
-VARS="${*:-HIRES=1}"
-D2="$R/payloads/user/games/doom2/doom2.wad"
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+VARS="$*"                           # (none: the native build, as ./build.sh builds it)
 case " $VARS " in
     *" HIRES=0 "*) DEV=doomgeneric-sdk-pgo;   HL=doomgeneric-hl-lo-pgo ;;
     *)             DEV=doomgeneric-hires-pgo; HL=doomgeneric-hl-hi-pgo ;;
 esac
 
-# build MAKE-ARGS...: quiet when it works, the end of the log when it does not
+# build LOG MISFITS MAKE-ARGS...: quiet when it works, the end of the log
+# when it does not
 build() {
-    if ! "$R/tools/pager-make" "$@" >"$TMP/build.log" 2>&1; then
-        grep -v "runas.so\|^\[Compiling" "$TMP/build.log" | tail -25
+    local log="$1" misfits="$2"; shift 2
+    if ! "$R/tools/pager-make" "$@" > "$log" 2>&1; then
+        grep -v "runas.so\|^\[Compiling" "$log" | tail -25
         echo "BUILD FAILED: pager-make $*" >&2
         exit 1
     fi
+    # shellcheck disable=SC2086
+    "$R/tools/pgo-profile.sh" --check "$log" $misfits
 }
 
 cd "$SRC"
-rm -rf build-pgo build-pgo-hl
-rm -f doomgeneric-pgo-gen "$DEV" "$HL"
-echo "== instrumented build"
-build OBJDIR=build-pgo OUTPUT=doomgeneric-pgo-gen HEADLESS=1 $VARS \
-    EXTRA_CFLAGS="-fprofile-generate -fprofile-update=single"
-
-echo "== profiling runs"
-run() {
-    # (-timedemo reports its result through I_Error, so it "fails" by design)
-    if ( cd "$TMP" && PAGER_EMU_TIMEOUT=900 PAGER_EMU_DIR="$TMP" "$R/tools/pager-emu" \
-            "$SRC/doomgeneric-pgo-gen" -nosound "$@" >"$TMP/out.txt" 2>&1 ) \
-       || grep -aq "timed [0-9]* gametics" "$TMP/out.txt"; then
-        echo "   ok   ${*#-iwad }" | sed "s|$R/||"
-    else
-        echo "   FAILED: $*"; tail -3 "$TMP/out.txt"; exit 1
-    fi
-}
-for dm in demo1 demo2 demo3; do
-    run -iwad "$R/doom1.wad" -playdemo $dm -frametime 40
-    [ -f "$D2" ] && run -iwad "$D2" -playdemo $dm -frametime 40
-done
-run -iwad "$R/doom1.wad" -timedemo demo3
-[ -f "$D2" ] && run -iwad "$D2" -timedemo demo2
-echo "   $(ls build-pgo/*.gcda | wc -l) profile files"
-
-echo "== optimized builds"
-USE="-fprofile-use -fprofile-correction -Wno-missing-profile"
-mkdir -p build-pgo-hl && cp build-pgo/*.gcda build-pgo-hl/
-rm -f build-pgo/*.o
-build OBJDIR=build-pgo OUTPUT="$DEV" $VARS EXTRA_CFLAGS="$USE"
-build OBJDIR=build-pgo-hl OUTPUT="$HL" HEADLESS=1 $VARS EXTRA_CFLAGS="$USE"
+# no binary of an earlier run is left to be mistaken for this one's
+rm -f "$DEV" "$HL"
+# shellcheck disable=SC2086
+USE="$("$R/tools/pgo-profile.sh" --into "$SRC/build-pgo" $VARS)"
+# shellcheck disable=SC2086
+"$R/tools/pgo-profile.sh" --into "$SRC/build-pgo-hl" $VARS > /dev/null
+echo "== profile-guided builds"
+# shellcheck disable=SC2086
+build "$SRC/build-pgo/build.log" W_CacheLumpNum OBJDIR=build-pgo OUTPUT="$DEV" $VARS EXTRA_CFLAGS="$USE"
+# shellcheck disable=SC2086
+build "$SRC/build-pgo-hl/build.log" "" OBJDIR=build-pgo-hl OUTPUT="$HL" HEADLESS=1 $VARS EXTRA_CFLAGS="$USE"
 ls -la "$DEV" "$HL" | awk '{print "   " $5, $9}'

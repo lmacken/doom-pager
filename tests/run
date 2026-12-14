@@ -10,6 +10,10 @@ tests/run - the regression tests for DOOM on the Pager, run under emulation.
                               the reference (after looking at it)
     tests/run --history       how the metrics moved over the last runs
 
+The default build and the device binary are built with the profile of
+tools/pgo-profile.sh, as ./build.sh build builds them; PGO=0 in the
+environment builds them without.
+
 Exit status 0 when nothing failed. See tests/README.md.
 """
 import argparse
@@ -126,7 +130,9 @@ def main():
     builds = sorted(({c.build for c in chosen if c.program == "doom"} | ({"dev"} if whole else set()))
                     - set(H.OVERRIDE))
     if not args.no_build:
-        print(f"building {', '.join(builds)} ...", flush=True)
+        with_profile = sorted(set(builds) & H.PGO_BUILDS) if H.pgo() else []
+        print(f"building {', '.join(builds)}"
+              + (f" ({' and '.join(with_profile)} profile-guided)" if with_profile else "") + " ...", flush=True)
         failed = H.build(builds)
         for name, log in failed.items():
             print(f"FAIL  build-{name}: see {log.relative_to(H.ROOT)}")

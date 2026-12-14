@@ -23,6 +23,16 @@
 #
 # A VAR=value after the command goes to make: ./build.sh build HIRES=0
 #
+# The build is profile-guided: the compiler is told which code runs often,
+# from the engine playing the shareware demos under emulation
+# (tools/pgo-profile.sh has the particulars). That costs some minutes
+# whenever the engine's sources have changed, and nothing while they have
+# not. PGO=0 builds without it (./build.sh build PGO=0), which is quicker
+# while working on the engine; so does a host that has no emulator (podman
+# and the images of tools/setup.sh), and says so. PGO=1 insists. The tests
+# follow the same rule (./build.sh test PGO=0), and what is packaged for
+# release should be a profiled build: it is the one CI builds and tests.
+#
 # deploy copies the base payloads (doom, doom-deathmatch), and then the WAD
 # payloads that install-wads.sh makes of what is in wads/. It copies only
 # what differs, checks each copy, and refuses while DOOM runs on the Pager.
@@ -172,26 +182,66 @@ package() {
     fi
 }
 
+# Whether this build is profile-guided: PGO=1 or PGO=0 as asked, and
+# otherwise yes where a profile can be made.
+want_pgo() {
+    case "$PGO" in
+        0) return 1 ;;
+        1) return 0 ;;
+    esac
+    if "$R/tools/pgo-profile.sh" --available; then
+        return 0
+    fi
+    say "No emulator on this host (podman and the images of tools/setup.sh): building without a profile."
+    echo "    The engine works the same and is some 5% slower at drawing a frame. It is not the build that CI tests."
+    return 1
+}
+
 cmd_build() {
     get_sdk
     get_source
-    local id
+    local id pgo="" extra="" args=() a use
     id=$(engine_id)
     say "Building the engine: $id${MAKE_ARGS[*]:+  (${MAKE_ARGS[*]})}"
-    echo "    about two minutes from scratch; the log is build/pager/build.log"
     mkdir -p "$OUT"
     # An engine from before its Makefile kept track of headers and settings
     # is built from scratch each time.
     if ! grep -q -e '-MMD' "$SRC/Makefile.mipsel"; then
         rm -rf "$OUT/obj"
     fi
-    if ! make_engine OBJDIR="$OUT/obj" OUTPUT="$BINARY" "${MAKE_ARGS[@]}" > "$OUT/build.log" 2>&1; then
+    # make's EXTRA_CFLAGS is one variable: what was asked for and what the
+    # profile needs go into it together
+    for a in "${MAKE_ARGS[@]}"; do
+        case "$a" in
+            EXTRA_CFLAGS=*) extra="${a#EXTRA_CFLAGS=}" ;;
+            *) args+=("$a") ;;
+        esac
+    done
+    if want_pgo; then
+        use=$("$R/tools/pgo-profile.sh" --into "$OUT/obj" "${args[@]}") \
+            || die "no profile: see above (./build.sh build PGO=0 builds without one)"
+        extra="$use${extra:+ $extra}"
+        pgo=$(cat "$OUT/obj/.pgo")
+    else
+        rm -f "$OUT/obj/.pgo"
+    fi
+    echo "    about two minutes from scratch; the log is build/pager/build.log"
+    if ! make_engine OBJDIR="$OUT/obj" OUTPUT="$BINARY" "${args[@]}" ${extra:+"EXTRA_CFLAGS=$extra"} > "$OUT/build.log" 2>&1; then
         tail -n 30 "$OUT/build.log" >&2
         die "the build failed: all of it is in $OUT/build.log"
     fi
     [ -s "$BINARY" ] || die "the build left no binary: see $OUT/build.log"
+    if [ -n "$pgo" ]; then
+        # (W_CacheLumpNum: see tools/pgo-profile.sh)
+        "$R/tools/pgo-profile.sh" --check "$OUT/build.log" W_CacheLumpNum
+    fi
     echo "$id${MAKE_ARGS[*]:+ ${MAKE_ARGS[*]}}" > "$OUT/engine"
-    say "Built: $(describe "$BINARY")"
+    if [ -n "$pgo" ]; then
+        echo "$pgo" > "$OUT/profile"
+    else
+        rm -f "$OUT/profile"
+    fi
+    say "Built: $(describe "$BINARY")${pgo:+, profile-guided}"
     package
 }
 
@@ -203,7 +253,8 @@ cmd_test() {
     get_sdk
     get_source
     say "Testing the engine: $(engine_id)"
-    "$R/tests/run" "$@"
+    # (tests/run reads PGO from the environment: 0 tests builds without a profile)
+    PGO="$PGO" "$R/tests/run" "$@"
 }
 
 # ----------------------------------------------------------------------------
@@ -326,6 +377,11 @@ cmd_status() {
         if [ -d "$ENGINE/.git" ] && [ "$(cat "$OUT/engine")" != "$(engine_id)" ]; then
             echo "                the source has moved since: ./build.sh build"
         fi
+        if [ -s "$OUT/profile" ]; then
+            echo "                profile-guided (build/pgo/$(cat "$OUT/profile"))"
+        else
+            echo "                without a profile: not the build that CI tests"
+        fi
     fi
 
     local packaged="$GAMES/doom/doomgeneric"
@@ -370,8 +426,8 @@ cmd_update() {
 }
 
 cmd_clean() {
-    rm -rf "$OUT"
-    say "Removed build/pager. The SDK, the engine's source and the payloads are as they were."
+    rm -rf "$OUT" "$BUILD/pgo"
+    say "Removed build/pager and the profiles in build/pgo. The SDK, the engine's source and the payloads are as they were."
 }
 
 # ----------------------------------------------------------------------------
@@ -382,8 +438,11 @@ if [ $# -gt 0 ]; then
 fi
 MAKE_ARGS=()
 REST=()
+PGO="${PGO:-}"                      # 1, 0, or as the host allows
 for arg in "$@"; do
     case "$arg" in
+        PGO=0|PGO=1) PGO="${arg#PGO=}" ;;
+        PGO=*)    echo "ERROR: $arg: PGO=0 or PGO=1" >&2; exit 2 ;;
         [A-Z]*=*) MAKE_ARGS+=("$arg") ;;
         *)        REST+=("$arg") ;;
     esac

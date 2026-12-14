@@ -62,6 +62,20 @@ BUILDS = {
 }
 NATIVE = {"asan"}
 
+# The builds that get the profile of tools/pgo-profile.sh, as ./build.sh
+# build does: the device binary and its twin with the test backend, so that
+# what is tested is the code that ships. (lo is another configuration and
+# would want a profile of its own; the sanitizer build is not for speed.)
+# PGO=0 in the environment builds them without.
+PGO_BUILDS = {"hl", "dev"}
+PGO_SCRIPT = ROOT / "tools/pgo-profile.sh"
+# functions the profile is known not to fit, per build (see the script)
+PGO_MISFITS = {"hl": [], "dev": ["W_CacheLumpNum"]}
+
+
+def pgo():
+    return os.environ.get("PGO", "1") != "0"
+
 # build name -> a binary to run in its place (tests/run --binary hl=PATH)
 OVERRIDE = {}
 
@@ -197,16 +211,39 @@ def build(names):
     (WORK / "bin").mkdir(parents=True, exist_ok=True)
     (WORK / "obj").mkdir(exist_ok=True)
 
+    profiled = pgo() and sorted(set(names) & PGO_BUILDS)
+    if profiled:
+        # made once, ahead of the builds that share it (some minutes when
+        # the engine's sources have changed; it says so)
+        log = WORK / "build-pgo.log"
+        if subprocess.run([str(PGO_SCRIPT)], stdout=subprocess.DEVNULL).returncode != 0:
+            log.write_text("tools/pgo-profile.sh failed: what it said is above, and its build's log is "
+                           "build/pgo/build.log\n(PGO=0 tests builds without a profile)\n")
+            return {"pgo": log}
+
     def one(name):
         binary, flags, _ = BUILDS[name]
         log = WORK / f"build-{name}.log"
-        where = [f"OBJDIR={WORK}/obj/{name}", f"OUTPUT={WORK}/bin/{binary}"]
+        objdir = WORK / "obj" / name
+        where = [f"OBJDIR={objdir}", f"OUTPUT={WORK}/bin/{binary}"]
         with open(log, "w") as f:
             if name in NATIVE:      # this machine's own compiler, from the test image
                 rc = podman(["make", "-f", "Makefile.mipsel", "-j8", *where, *flags],
                             cwd=ENGINE, stdout=f, stderr=subprocess.STDOUT).returncode
-            else:
-                rc = subprocess.run([str(ROOT / "tools/pager-make"), *where, *flags],
+                return name, rc, log
+            if profiled and name in PGO_BUILDS:
+                use = subprocess.run([str(PGO_SCRIPT), "--into", str(objdir)], stdout=subprocess.PIPE,
+                                     stderr=f, text=True)
+                if use.returncode != 0:
+                    return name, use.returncode, log
+                flags = [*flags, "EXTRA_CFLAGS=" + use.stdout.strip()]
+            elif name in PGO_BUILDS:
+                (objdir / ".pgo").unlink(missing_ok=True)
+            rc = subprocess.run([str(ROOT / "tools/pager-make"), *where, *flags],
+                                stdout=f, stderr=subprocess.STDOUT).returncode
+            if rc == 0 and profiled and name in PGO_BUILDS:
+                f.flush()
+                rc = subprocess.run([str(PGO_SCRIPT), "--check", str(log), *PGO_MISFITS[name]],
                                     stdout=f, stderr=subprocess.STDOUT).returncode
         return name, rc, log
 
@@ -747,8 +784,7 @@ def asan_twin(case):
     """
     if case.program == "sndlab":
         # The sound code as this machine's compiler makes it must write the
-        # very file the Pager's does. Not the OPL player: the chip is
-        # Chocolate Doom's (dbopl.c), with what the sanitizers find in it.
+        # very file the Pager's does (twin=False leaves a case out).
         if not case.twin:
             return None
         return dataclasses.replace(case, name=f"asan-{case.name}", group="asan", build="asan",

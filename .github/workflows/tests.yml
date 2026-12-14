@@ -5,9 +5,20 @@
 # The commercial WADs are never here, so the ext and wads groups skip
 # themselves: those stay a run at home ('wads-*', --full).
 #
+# The engine is built here as ./build.sh build builds it, profile-guided
+# (tools/pgo-profile.sh: the profile comes from the engine playing the
+# shareware demos under qemu, which repeats exactly, so this is the same
+# binary as the one built at home). The last step compares it with the one
+# packaged in payloads/ and says so when they differ: a warning, not a
+# failure.
+#
 # What a runner fetches, and keeps between runs:
 #   the OpenWrt SDK (about 400 MB, 1 GB unpacked)   keyed on its URL
 #   the podman images of tools/setup.sh             keyed on what makes them
+#   the profile (3 MB; some minutes to make)        keyed on the engine commit
+#                                                   and the script, which
+#                                                   checks for itself that
+#                                                   it is the sources' own
 #
 # main takes only commits that have passed this (a ruleset on GitHub
 # requires the check "tests"), so it does not run on main itself:
@@ -81,6 +92,14 @@ jobs:
             podman save -m -o build/images.tar pager-xgcc pager-qemu pager-test
           fi
 
+      # Only the profiles: the instrumented build beside them is rebuilt
+      # faster than it is fetched.
+      - name: Cache the profile
+        uses: actions/cache@v6
+        with:
+          path: build/pgo/????????????????
+          key: pgo-${{ steps.engine.outputs.rev }}-${{ hashFiles('tools/pgo-profile.sh') }}
+
       - name: Tests
         env:
           ARGS: ${{ inputs.args }}
@@ -99,13 +118,31 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # A whole run builds the device binary (for its size). It should be
+      # the packaged one, byte for byte: ./build.sh build makes it from
+      # the same commit, the same compiler and the same profile.
+      - name: The packaged engine against the one built here
+        if: always()
+        run: |
+          built=build/test/bin/doom-dev
+          packaged=payloads/user/games/doom/doomgeneric
+          [ -f "$built" ] && [ -f "$packaged" ] || exit 0
+          a=$(sha256sum "$built" | cut -d' ' -f1)
+          b=$(sha256sum "$packaged" | cut -d' ' -f1)
+          if [ "$a" = "$b" ]; then
+            echo "The packaged engine is this commit's build (sha256 ${a:0:16})." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning file=$packaged::Not the engine that engine.rev's commit builds to (built here ${a:0:16}, packaged ${b:0:16}). ./build.sh build makes it; commit the payload with engine.rev."
+            echo "The packaged engine (${b:0:16}) is NOT this commit's build (${a:0:16})." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       # Only the folders of cases that did not pass: a whole run leaves
       # hundreds of MB in build/test/out.
       - name: Gather what the failed cases left
         if: failure()
         run: |
           mkdir -p build/failed
-          cp build/test-output.txt build/test/build-*.log build/failed/ 2>/dev/null || true
+          cp build/test-output.txt build/test/build-*.log build/pgo/build.log build/failed/ 2>/dev/null || true
           sed -n 's|^ *output in \(build/test/out/[^ ]*\)/$|\1|p' build/test-output.txt 2>/dev/null |
             sort -u | while read -r d; do cp -r "$d" build/failed/; done
 
