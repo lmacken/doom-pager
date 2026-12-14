@@ -34,9 +34,9 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 
 - **The panel's own resolution.** The game is drawn at 480×222, one sample for every pixel of the panel, with a field of view of 117°.
 - **About 25 frames a second**, each one whole, and motion drawn between game tics so that it stays even.
-- **A HUD in place of the status bar**: the view takes the full height, with health and armour at the bottom left, ammo and keys at the bottom right. The status bar is an option away.
-- **Sound effects** through the Pager's buzzer. Music is an experiment you can turn on: four ways of playing DOOM's score on a buzzer, on the Pager extras page.
-- **Pager extras**: auto use and autosave (both on from the start), a crosshair, vibration and D-pad lights when you are hurt, music, on a page of their own in the Options menu.
+- **A HUD in place of the status bar**: the view takes the full height, with health and armour at the bottom left, ammo and keys at the bottom right. The status bar is a Pager extra away.
+- **Sound effects and music** through the Pager's buzzer: DOOM's score as the Sound Blaster's chip played it, or on square-wave voices, or none. Which is a Pager extra.
+- **Pager extras**: auto use and autosave (both on from the start), a message when you find a secret, a crosshair, the status bar, vibration and D-pad lights when you are hurt, music, on a page of their own in the Options menu.
 - **Your own WADs**: every id game, SIGIL and SIGIL II as Episodes 5 and 6, No Rest for the Living and the Master Levels as games of their own. WADs that describe their maps in a UMAPINFO lump or change the game with a DEHACKED patch are read.
 - **Multiplayer deathmatch** against other Pagers and desktop players.
 
@@ -131,8 +131,9 @@ External USB keyboards work alongside the Pager's built-in buttons. **Plug in yo
 | Always run | Run without a run key | Off |
 | Auto use | Opens the door, or presses the switch, that you walk up to. Never an exit, never a door without its key | On |
 | Autosave | Saves each level as it starts. Dying goes back to the last save of that level instead of to its start with a pistol | On |
-| Secret message | "A SECRET IS REVEALED!" when you find one | Off |
+| Secret message | "A SECRET IS REVEALED!" when you find one. Off is DOOM's own way: it says nothing, and counts the secrets up at the end of the level | On |
 | Crosshair | Off, on, or "target": red while a shot would hit | Off |
+| Status bar | HUD: the view fills the screen, with health, armour, ammo and keys drawn over it. Bar: DOOM's status bar across the width, the view above it. Bar 1:1: the bar at its own size, centred | HUD |
 | Vibration | The motor runs when you are hurt, longer for more damage. "All" adds your own shots and pickups | All |
 | D-pad lights | Dark while playing, a red flash when you are hurt | On |
 | Music | DOOM's music on the buzzer, in one of three setups (below), or off. The song that is playing starts again in the one you pick | OPL |
@@ -157,7 +158,7 @@ The engine starts with the display settings that looked best on the Pager. To ch
 
 | Option | What it does |
 |--------|--------------|
-| `-sbar hud\|stretch\|1x` | The HUD (default), the status bar across the full width, or the status bar at one art pixel per panel pixel |
+| `-sbar hud\|stretch\|1x` | What the Status bar extra starts as, by name: the HUD (default), the status bar across the full width, or the status bar at one art pixel per panel pixel |
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
 | `-nointerp` | No motion between game tics |
@@ -165,7 +166,7 @@ The engine starts with the display settings that looked best on the Pager. To ch
 | `-nomusic` | No music at all: the Music setting of the Pager extras then does nothing |
 | `-gamevol N` | Both volume sliders at the start (otherwise effects 8, music 15, of 15) |
 | `-nosound` | No sound at all |
-| `-alwaysrun`, `-autouse`, `-autosave`, `-secrets`, `-leds` `<0\|1>`, `-crosshair`, `-vibrate` `<0\|1\|2>` | What a Pager extra starts as |
+| `-alwaysrun`, `-autouse`, `-autosave`, `-secrets`, `-leds` `<0\|1>`, `-crosshair`, `-statusbar`, `-vibrate` `<0\|1\|2>` | What a Pager extra starts as |
 | `-nomapinfo`, `-nodehlump` | Leave a WAD's UMAPINFO or DEHACKED lumps unread |
 
 The buzzer is a piezo disc: next to nothing comes out of it below 1 kHz. The effects are DOOM's own samples, driven into a clipper that turns their thumps into harmonics the buzzer does reproduce. The WAD's PC speaker versions of the effects can be played instead, or on top (`-sndpc 1|2`).
@@ -234,7 +235,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 137 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module. `--full` makes it 357, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 148 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 368, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 GitHub Actions runs the quick set, and again under the address sanitizer, on every push to a branch other than `main` and every pull request (`.github/workflows/tests.yml`). `main` on GitHub takes only commits that have passed it: push with `tools/push-main.sh`, which sends the commit to the branch `ci-staging`, waits for the tests and then pushes it to `main`. A plain `git push` of an untested commit is refused. It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. It builds that commit the way `./build.sh build` does, which gives the same binary byte for byte, and warns when the packaged engine is another one. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
 
@@ -322,18 +323,11 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 
 ### Payload Optimizations
 
-The payload scripts stop background services before launching DOOM to maximize available CPU and RAM:
+A payload borrows the screen and the buttons from the Pager's own program for the time of the game, with the firmware's commands for that (`UI_TAKEOVER` and `UI_RELEASE`, firmware 1.1.2 and later). The program keeps running: nothing has to start again after the game, the payload's log shows how the game ended, with its last words in a dialog if it stopped with an error, and the web interface stays up. Bluetooth and PineAP's scanning are stopped for the game, since it shares one small processor with them, and started again after it.
 
-```bash
-# Services stopped during gameplay
-/etc/init.d/php8-fpm stop    # PHP FastCGI
-/etc/init.d/nginx stop        # Web server  
-/etc/init.d/bluetoothd stop   # Bluetooth daemon
-/etc/init.d/pineapplepager stop
-/etc/init.d/pineapd stop
-```
+On firmware without those commands, or if the Pager refuses, the payload stops the Pager's program for the game and starts it again afterwards, as earlier releases always did.
 
-All services are automatically restored when DOOM exits, and the vibration motor is switched off.
+However a payload ends, also when it is stopped from the web interface, the Pager gets its screen and services back, the vibration motor is off and the D-pad lights are as they were. The lines that do this are the same in every payload (`pager_payload_takeover` in `tools/pager-lib.sh`), and the test suite runs the payloads against stand-ins for the Pager's commands on firmware old and new.
 
 ## Files
 

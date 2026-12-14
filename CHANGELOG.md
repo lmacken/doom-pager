@@ -21,7 +21,7 @@ The game at the panel's own resolution, with sound, a HUD, a page of extras for 
 The game has sound, through the Pager's piezo buzzer. It needs firmware 2.1.0; where the device is missing the game is silent, as before.
 
 - **Effects.** DOOM's own samples, up to 16 at once. Next to nothing comes out of the buzzer below 1 kHz, so the samples are driven into a clipper, which turns their thumps into harmonics the buzzer does reproduce. The WAD's PC speaker versions of the effects can be played instead or on top (`-sndpc 1|2`).
-- **Music, as an experiment.** The buzzer has no bass, and most of a song is bass, so there is no music unless the player turns it on: the Pager extras page has a Music setting with seven setups, and the song that is playing starts again in the one that is picked. Pulse is the score on two square-wave voices, two octaves up, where the buzzer is loud; Pulse+Drums has three voices and bursts of noise for the drums, which take one of the voices; Soft Drums, Blip Drums and Kick+Snare are the two voices with a drum kit on a voice of its own (noise that fades; a kick and toms of falling tones; no hi-hats or cymbals); OPL is the Sound Blaster rendition, Chocolate Doom's player on an emulated OPL2 chip, with the bass filtered out before it can distort; OPL Fuzz leaves the bass in. In all of them the music steps back to a quarter while effects sound. `-music <0..7>` sets what a first start begins with. The pulse voices play MIDI files as well as DOOM's MUS scores, so SIGIL and SIGIL II have their music in every setup. The music slider starts at 15 of 15, the effects slider at 8. While music is off nothing of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
+- **Music.** The buzzer has no bass, and most of a song is bass, so none of this sounds like DOOM on a sound card. A dozen ways of playing the score were compared by ear on the Pager, round against round, and three are left, on the Music setting of the Pager extras page; the song that is playing starts again in the one that is picked. OPL, which a first start plays, is the Sound Blaster rendition: Chocolate Doom's player on an emulated OPL2 chip that runs at twice the output rate, with the bass filtered out before it can distort and the drums played by the mixer (noise that fades) in place of the chip's own. Pulse is the score on two square-wave voices, two octaves up, where the buzzer is loud; Pulse+Drums adds the same drums on a voice of their own. `-music <0..3>` sets what a first start begins with. The pulse voices play MIDI files as well as DOOM's MUS scores, so SIGIL and SIGIL II have their music in every setup. The music slider starts at 15 of 15, the effects slider at 8. While music is off nothing of it runs, also after it was on: no synth is set up or played, and the stream closes between effects.
 - `-gamevol N` sets both volume sliders at the start. `-nosound`, `-nosfx` and `-nomusic` are DOOM's usual switches. `NO_PAGER_SOUND=1` on the make line builds without sound.
 
 ### Pager extras
@@ -33,11 +33,12 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 | Always run (`-alwaysrun`) | Run without a run key | off |
 | Auto use (`-autouse`) | Opens the door, or presses the switch, that the player walks up to. Never an exit, never a door without its key | on |
 | Autosave (`-autosave`) | Saves each level as it starts, in a slot of its own. Dying goes back to the last save of that level instead of to its start with a pistol | on |
-| Secret message (`-secrets`) | "A SECRET IS REVEALED!" when one is found | off |
+| Secret message (`-secrets`) | "A SECRET IS REVEALED!" when one is found. DOOM itself says nothing | on |
 | Crosshair (`-crosshair`) | Off, on, or "target": red while a shot would hit | off |
+| Status bar (`-statusbar`) | The HUD, DOOM's status bar across the width, or the bar at its own size | HUD |
 | Vibration (`-vibrate`) | The motor runs when the player is hurt, longer for more damage. "All" adds the player's own shots and pickups | all |
 | D-pad lights (`-leds`) | Dark while playing, a red flash when hurt | on |
-| Music (`-music`) | None, Pulse, Pulse+Drums, Soft Drums, Blip Drums, Kick+Snare, OPL or OPL Fuzz: see Sound | none |
+| Music (`-music`) | None, OPL, Pulse or Pulse+Drums: see Sound | OPL |
 
 ### WADs
 
@@ -51,6 +52,11 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 - **Room for large maps.** The renderer's tables are larger: visplanes 512 → 1024, drawsegs 512 → 4096, sprites in view 256 → 512. With the old sizes SIGIL, SIGIL II and No Rest for the Living lost walls at some views, and SIGIL's map 6 could stop the game. The sizes were measured with the camera at every thing of every map of the eight WAD sets.
 - **Saved games of any size.** The original limit of 180 KB ended the game on saving in SIGIL's map 7 and SIGIL II's maps 6 and 7, which need up to 218 KB.
 - `-savedir DIR` keeps saved games in a directory of one's own.
+
+### Payloads
+
+- **The screen is borrowed, not taken.** On firmware 1.1.2 and later the payloads ask the Pager for its screen and buttons (`UI_TAKEOVER`) and give them back after the game (`UI_RELEASE`), and the Pager's own program keeps running. Nothing has to start again when the game ends, the payload's log says how it ended (with the game's last words in a dialog if it stopped with an error), and the web interface stays up. Before, the payloads stopped that program and started it again; they still do on older firmware, or when the Pager refuses.
+- **Whatever happens, the Pager comes back.** Also when a payload is stopped while the game runs, the screen and the services are given back, the motor is off and the D-pad lights are as they were. A missing WAD or engine is an error dialog.
 
 ### install-wads.sh
 

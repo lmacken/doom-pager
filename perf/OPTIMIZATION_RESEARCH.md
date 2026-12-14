@@ -2953,7 +2953,238 @@ never committed), behind options: `-museven`, `-musburst`, `-sndlimit`,
 `-muslimit`, the kits 5 and 6, `-musdrumgain`, `-musdrumduck`,
 `-oplcore nuked` with Nuked-OPL3-fast as Chocolate Doom has it.
 
+## 25. Lines across the floor: DOOM's light table (2026-12-14)
+
+Reported from the Pager: in the lower part of the screen, about where the
+status bar used to be and a little above, a horizontal line, the floor
+drawn differently below it than above, noticed when walking forward and
+back.
+
+### 25.1 What it is
+
+DOOM lights a row of a floor or a ceiling by the row's distance, out of a
+table with one entry per 16 map units (`zlight`, 128 entries,
+`R_InitLightTables`). The light map of entry j is `startmap - 80/(j+1)`:
+far away that changes by less than one of the 32 light maps per entry,
+near the player by several at once. On a level floor a row of the screen
+is always the same distance away, so each jump is a line that stays where
+it is while the floor moves under it.
+
+At the start of E1M1 (sector light 160, eyes 41 units up), in the full
+height view, from the engine's own arithmetic and then from frames of the
+test build (brightness of each row with DOOM's table against the same
+frame with fine steps, columns clear of the HUD and the weapon):
+
+| distance | row of 222 | light maps at once | just above the line, DOOM's table is darker than fine steps by |
+|---|---|---|---|
+| 128 units | 168 (seen at 166) | 2 | 3 % |
+| 112 | 176 | 1 | 8 % |
+| 96 | 187 | 2 | 13 % |
+| 80 | 202 | 3 | 6 % |
+
+From each line down to the next the two are level again, to the pixel:
+DOOM's table holds the light of a band's far edge across the whole band
+and then catches up in one row.
+
+The status bar used to begin at row 186. Rooms as bright as 192 or more
+show nothing: near the player the table is at full brightness there.
+
+Nothing of ours: the table and `R_MapPlane` are DOOM's, and the view's
+vertical scale is that of DOOM's full screen view, where the same steps
+are at the same heights. With the status bar on they are 18 rows higher,
+the strongest in the last two rows above the bar. What is ours is that
+the HUD view is the default, so that part of the floor is on screen. The
+panel's tear line was ruled out by geometry: the panel is written and
+scanned along the game's columns, so a tear is a vertical line.
+
+### 25.2 Fine steps: written, measured, put off
+
+Steps of 2 units instead of 16 (1024 entries; Crispy Doom's smooth
+lighting does the same): the same curve, one light map at a time. The
+bands are gone in the frames. Cost under emulation, demo1 and demo3 at
+25 frames a second: the same instructions to the last one, 0.3 % more
+data cache misses, 0.1 % on the modelled frame time. The table grows
+from 8 KB to 64 KB of the loaded image.
+
+It was a Pager extra, "Floor light", for half a day, and is not in the
+engine: see 27.4.
+
+## 26. Firmware 2.1.0 and the payloads (2026-12-14)
+
+Read from the Pager (2.1.0, build 20261116) and from the changelogs of
+all fifteen releases.
+
+| since | what | for us |
+|---|---|---|
+| 1.0.8 | `LIST_PICKER`, `ERROR_DIALOG` | errors of a payload as a dialog (done); a list of WADs to pick from (not done) |
+| 1.0.9 | `$_PAYLOAD_HOME` | a payload finds its own folder (used when it holds the engine; not yet seen on the Pager) |
+| 1.1.0 | Pager Portal: payloads installed and updated from Hak5's repository | a way to hand the payload out; their repository takes scripts, and a reviewer there asks payloads not to stop the Pager's program |
+| 1.1.2 | `UI_TAKEOVER`, `UI_RELEASE`: "take over writing to the framebuffer and consuming input without needing to shut down the pineapplepager service" | the payloads use them, with the old way as fallback (below) |
+| 2.0.0 | display 26 % faster, background CPU a third | nothing to do |
+| 2.1.0 | the buzzer as an ALSA device, `pwmplay`; display 28 % faster; "stopping a payload also stops all processes it started"; `PINEAPPLE_PINEAPD_STOP` / `_RESPAWN` | the engine has used the ALSA device since section 16; a stopped payload now takes the game with it, so the payload gives the screen back in a trap |
+
+`UI_TAKEOVER` is two requests to the Pager's program over
+`/tmp/api.sock` (`payload/interact/takeover/display` and `.../input`),
+`UI_RELEASE` the two that undo them. The program stays: 63 MB resident,
+8 threads, of 251 MB with 109 MB available while everything runs.
+
+What the payloads do now (`pager_payload_takeover` in
+`tools/pager-lib.sh`, the same lines in every payload): stop Bluetooth;
+`UI_TAKEOVER`, and with it `PINEAPPLE_PINEAPD_STOP`; if the command is
+missing or refuses, stop the program as before. After the game, in a
+trap: `PINEAPPLE_PINEAPD_RESPAWN on`, `UI_RELEASE` (if that fails,
+restart the program). The engine grabs the one input device (`keys`) for
+itself either way.
+
+**Not yet run on a Pager.** Open until it has: whether the program's idle
+timers (dim after 15 s, off after 60 s on this unit) act on the backlight
+while the game has the screen; what a frame costs with the program
+alive, PineAP stopped and PineAP scanning; whether `UI_TAKEOVER` answers
+outside a running payload. `build/eff/takeover-test.sh` measures the
+first two and the time until the Pager answers again, both ways; it
+takes the screen for three and a half minutes and wants somebody there.
+
+## 27. Stripes along the walls: lighting settings tried and put off (2026-12-14)
+
+Reported from the Pager the morning after section 25: "it wasn't just
+floor lighting, in Plutonia the walls obviously had primitive
+shadowing/lighting too", and, asked which of DOOM's wall effects that was:
+"the vertical stripes along the brick walls as I move towards it".
+
+### 27.1 What DOOM does to a wall
+
+Three things, none of them changed by this port, and none of them touched
+by the floor light setting of section 25 (in a frame of Plutonia MAP01
+drawn both ways, 1,233 of the 1,248 pixels that differ are in the lower
+half, and no wall pixel is among them):
+
+- **Distance.** A wall column takes one of the 32 light maps by its
+  scale: a map for every two steps of a table with 48 steps (`scalelight`;
+  54 at the Pager's 222 rows). That is as fine as 32 maps go, and it is a
+  stripe for each map on any wall seen at an angle. The stripes move
+  along the wall as the player does. Brown brick shows them more than
+  most: the 256 colours have few browns, so a map's step is a visible one.
+- **Direction** ("fake contrast"). A wall that runs exactly east-west is
+  drawn one light level darker, one that runs exactly north-south one
+  brighter, and no other wall anything. A level is four maps. In the
+  first room of Plutonia MAP01 the straight wall ahead is 15 % brighter
+  than the angled ones beside it.
+- **Sixteen levels.** A sector's light, 0-255, is rounded down to a
+  multiple of 16.
+
+What other engines do, read from their source on that day: FastDoom and
+Woof keep all three. DSDA-Doom has the contrast off, as DOOM, or smooth
+by the wall's angle. Crispy Doom's "smooth diminishing lighting" in 256
+colours is the fine floor steps of section 25, 32 levels of sector light
+and half the contrast on nearly straight walls; its wall stripes stay,
+and go only in the true-colour build (256 levels, eight times the
+steps). Doom Retro has 128 levels, eight times the wall steps and a
+dither between two neighbouring maps (`r_ditheredlighting`), and the
+contrast as DOOM or smooth. In 256 colours, then, dithering is the one
+thing anybody does about the stripes.
+
+### 27.2 What was tried
+
+A page "Lighting" behind the last row of the Pager extras, four rows,
+each starting as DOOM draws it (the floor light of section 25 among
+them). None of it is in the engine now (27.4); this is what it was and
+what it cost, for when it is taken up again.
+
+| Row | Option | Other than DOOM's |
+|---|---|---|
+| Floor light | `-floorlight 1` | section 25 |
+| Wall light | `-walllight 1` | a column's map and the next darker one, mixed pixel by pixel |
+| Room light | `-roomlight 1` | 32 levels: DOOM's 16 as they were, and one between each two |
+| Wall contrast | `-contrast 1`, `2` | by the wall's direction in half levels; none |
+
+**Wall light.** The table's rule as arithmetic, in sixteenths of a map
+(`R_RenderSegLoop`): the column's map and how much of the next darker
+one. Half a map is added first, so that each of DOOM's stripes has its
+pure map in its middle and the picture is as bright as it was (measured
+on the Plutonia frame: the upper half 0.6 % brighter). The share picks,
+by the column's place on the screen, which of the even and the odd rows
+take the darker map: an ordered dither four columns wide and two rows
+high, eight shares, a chequerboard at one half. `R_DrawColumnDither`
+draws two pixels a turn, each through its own map.
+
+Why two rows and not the usual four: the first version was a 4x4 dither
+with four maps a column. Its loop was no slower per pixel than
+`R_DrawColumn`'s (5.7 instructions against 5.4), but every column paid
+for picking four maps and keeping them in registers: 60 instructions
+more a call, 770 calls a frame. Per frame of DEMO3, under emulation, in
+a build that is not profile-guided:
+
+| Version | Instructions a frame over DOOM's light |
+|---|---|
+| 4x4, four maps, unrolled by the compiler to 16 pixels | +4.2 % |
+| 4x4, four maps, four pixels a turn | +5.0 % |
+| 4x2, two maps | +1.4 % |
+
+Of the 1.4 %, 1.0 is the arithmetic per column in the wall loop and 0.4
+the drawer. In the profile-guided build it is 2.5 % (DEMO1 and DEMO3;
+1.5 % of the modelled frame time, cache misses unchanged): the profile
+is made with DOOM's own light, so that path gains from it and this one
+does not. A training run with the setting on would likely close some of
+that, and move the default path's figures with it; not done while the
+setting is a trial. Room light and wall contrast cost nothing either
+way (36 instructions a frame for the contrast).
+
+What the eye makes of eight shares in a pattern two rows high, against
+sixteen in four, has to be seen on the panel.
+
+Not dithered: sprites, walls one can see through (their columns come
+through `R_DrawMaskedColumn`), anything while one map is used for
+everything (goggles, invulnerability), and low detail, whose pixels are
+pairs.
+
+**Room light.** The light tables have a row for every half level (31
+rows; `R_LightRow`), DOOM's way uses the even ones. Fine uses all: a
+light of 136 is no longer drawn as 128. The even rows are what they
+were, so light that DOOM rounded down comes out half a level brighter
+and nothing darker (Crispy Doom places its 32 the same way). That is not
+nothing: the first room of Plutonia MAP01 has such a light, and its
+upper half is 9 % brighter with it.
+
+**Wall contrast.** Smooth: two rows (DOOM's level) within 11 degrees of
+east-west, one row up to 34, none up to 56, and the same brighter
+towards north-south, from the angle the map gives the wall. Off: none.
+
+### 27.3 What the default path pays
+
+0.2 % of a frame (instructions, DEMO3, the profile-guided build): the
+wall loop asks once per wall whether it is dithered and once per column
+takes the branch. Compiling the loop twice, each with the question
+settled, was tried to get that back, and cost DOOM's own light 1.4 % of a
+frame instead, with the second loop inlined and with it kept out of
+line: what the compiler arranges for the first loop depends on more than
+the first loop (see 20.8 for another case). The one loop was kept.
+
+The floor table is now filled a distance at a time instead of a row at a
+time, which with 31 rows would have been 31 times the divisions:
+start-up costs what it did.
+
+### 27.4 Put off until the view is drawn in 16 bits
+
+The same day, having tried the page on the Pager: "maybe we ditch the
+lighting tweaks for now and circle back to them once we have the
+rendering straight to the panel", and then: take all of it out of the
+working trees and keep it as patches.
+
+The reason holds for three of the four. The stripes are there because
+DOOM has 32 light maps, and those only in the 256 colours of its
+palette. Drawn in 16 bits through light tables of the engine's own
+(23.6), the number of light levels is the engine's to choose: finer
+stripes without the palette's jumps of colour, no dither and nothing per
+pixel for it, and room light and wall contrast graded as finely as the
+tables are. The floor's fine steps are a different matter, the table's
+steps of distance, and will be wanted then as now.
+
+The work as it stood, with its tests and their references, is in
+`backups/2026-12-14-lighting/` (not in git): `engine-lighting.patch` and
+`tooling-lighting.patch` go on top of the commits of that day that hold
+the status bar setting; `README.txt` there says how.
+
 ---
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-12-14*
 *Optimization research conducted via systematic A/B testing*

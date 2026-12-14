@@ -85,11 +85,12 @@ The cases, by group (`tests/run --list` names them all):
 | group | cases | what |
 |---|---|---|
 | `demo` | 9 | the three demos of the IWAD, at both resolutions; the Pager extras must not change them |
-| `render` | 19 | each display option, the title and wipe, screen sizes, automap, every menu, interpolation |
-| `play` | 29 | scripted play: walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects, the music setting, a level whose song is a MIDI file; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
+| `render` | 21 | each display option, the status bar as a Pager extra kept in the file, the title and wipe, screen sizes, automap, every menu, interpolation |
+| `play` | 30 | scripted play: the status bar changed in the menu while the game runs; walking, auto use, autosave and death, secrets, save and load, `-savedir`, cheats, effects, the music setting, a level whose song is a MIDI file; a UMAPINFO lump on the shareware maps (read, left unread with `-nomapinfo`, and one that cannot be read); a DEHACKED lump on the shareware game, in DeHackEd's form and in Boom's (read, left unread with `-nodehlump`, and together with UMAPINFO) |
 | `stress` | 17 | every map and intermission, every map loaded three times, random input on each map at the hard skills, odd frame pacing, the title loop |
 | `sound` | 41 | the sound module rendered to files through `sndlab`: effects, music, each music setup of the Pager extras against the options it stands for, the setup and the drum kit changed while a song plays, and that with music off nothing is audible and no synth runs. MIDI files on the pulse voices: E1M1's song turned into one in four ways (`musmidi.py`), each of which has to come out as the very samples of its MUS score; a pitch wheel that reaches further than a MUS score's; 150 damaged files, which all have to be got through; and the music of SIGIL and SIGIL II when `wads/` has them |
 | `perf` | 8 | instruction counts, see below |
+| `payload` | 8 | the payload scripts of the release, run on this machine against stand-ins for the Pager's commands and services that write down what they are asked: firmware with `UI_TAKEOVER` and without, a takeover the Pager refuses, a game that stops with an error, a payload stopped while the game runs, a missing WAD; and that every payload holds the takeover lines of `tools/pager-lib.sh` word for word. No engine runs |
 | `ext` | 15 | demos and random input on doom.wad, doom2.wad, tnt.wad, plutonia.wad when `wads/` has them; skipped otherwise |
 | `wads` | 219 | what `install-wads.sh` installs, loaded the way its payloads load it: the camera at every thing of every map (`-sweep`) of DOOM, DOOM II, TNT, Plutonia, No Rest for the Living, the Master Levels, SIGIL and SIGIL II (both as Episodes 5 and 6 and as the files that take the place of Episodes 3 and 1), where each level has to load, every view has to draw and no wall or sprite may be left out for want of room in its table; what happens between the maps of No Rest for the Living, the Master Levels, SIGIL and SIGIL II (`-leave`): all of them in order with the secret one, their names, skies, music and par times, then the text and the cast or picture, for the three that the engine has rules of its own for both by their UMAPINFO lump and without it (`-plain`); what the death of the mancubi sets off on the Master Levels' maps 19 and 20; SIGIL and SIGIL II in the episode menu; the hit points of SIGIL II's last boss, in its episode and outside; the compat file of SIGIL with its DEHACKED patch and without; a save on SIGIL II's largest map. All slow (50 s together): `--full` or `'wads-*'`. Skipped where `wads/` lacks the file (the regular SIGIL may be `wads/sigil.wad` or `wads/SIGIL_V1_23.wad`) |
 
@@ -242,6 +243,7 @@ Then add it to `cases.py`:
 | `twin` | (`sndlab`) with `--asan`, also on the sanitizer build; `sound()` sets it unless told otherwise |
 | `sound` | `True`: the game's sound code runs. The case gives it `-sndtrace {out}/snd.trace`, which needs no device and lists what the game asked for |
 | `wad` | `doom1`, a patched copy from `WAD_RECIPES`, or another WAD in `wads/` (`EXTRA_WADS`) |
+| `program` | `doom` (default), `sndlab`, or `script`: `args` is a bash command line run on this machine, with nothing in its `PATH` but the system's tools and what `setup` put in the run's `bin` folder; `check` reads the files it leaves |
 | `build` | `hl` or `lo` |
 | `perf` | `"insn"` or `"cache"` to count |
 | `slow` | only with `--full` or by name |
@@ -322,7 +324,9 @@ MIPS runs, not with stored references.
   MIDI song, `-sndtrace`).
 - Network play and deathmatch.
 - Time. Frame rate, frame pacing and sound latency on the real CPU.
-- The payload scripts and installation.
+- The payloads on a Pager, and installation. The payload scripts are run
+  against stand-ins (the `payload` group): what the Pager's own program
+  does when asked is not in that.
 - Anything beyond the shareware episode unless the other IWADs are in
   `wads/`.
 
