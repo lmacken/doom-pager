@@ -11,7 +11,7 @@
 1600  musvol 64
 1800  musvol 120
 2000  sfx 0 pistol 64
-4000  musicmode 6
+4000  musicmode 1
 6000  musicmode 0
 6500  pause
 6800  resume
@@ -21,7 +21,7 @@
 9000  musstop
 9500  music D_INTER 1
 11000 sfx 0 pistol 64
-13000 musicmode 2
+13000 musicmode 3
 15000 musicmode 0
 15500 music D_E1M1 1
 16500 pause

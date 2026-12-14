@@ -2,7 +2,7 @@
  "definition": "hl doom1 -script {root}/tools/sound-scenes/music-setups.txt  end=quit tics=0 hash=0",
  "end_tic": 0,
  "hash": [
-  "1ea734f358378ff2245be6a78dba8d797b6a8111893700ada8e45bc5caa58c0e"
+  "6c73fee017f9e15844e449913f280f96f50b700bb276dd091ea81d70a4759ab6"
  ],
  "stats": {
   "seconds": 16.0

@@ -1,5 +1,5 @@
 {
- "definition": "hl midi -warp 1 1 -music 4 -sndtrace {out}/snd.trace end=frames tics=70 hash=35",
+ "definition": "hl midi -warp 1 1 -music 3 -sndtrace {out}/snd.trace end=frames tics=70 hash=35",
  "end_tic": 70,
  "hash": [
   "35 4fdbd569a1bbd5ac bab783966afcbcba",

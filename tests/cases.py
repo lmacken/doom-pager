@@ -717,15 +717,21 @@ MUSIC_MENU = [(40, ESC), (46, DOWN), (52, ENTER), (58, UP), (64, ENTER), (70, UP
 case("music-menu", "play",
      "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg " + keys(*MUSIC_MENU),
      tics=160, keyframes=(85, 109, 139), sound=True,
-     check=all_of(music_setups(0, 1, 2, 3, 2, 3, 4, 5, 6, 7, 0, 7), music_volume(120),
-                  feature("music", 7), feature("autouse", 1), feature("autosave", 1)),
-     doc="the music setting: none to begin with, each change reaches the sound code and the file; "
+     check=all_of(music_setups(1, 2, 3, 0, 3, 0, 1, 2, 3, 0, 1, 0), music_volume(120),
+                  feature("music", 0), feature("autouse", 1), feature("autosave", 1)),
+     doc="the music setting: OPL to begin with, each change reaches the sound code and the file; "
          "the music slider starts at 15")
 case("music-kept", "play", "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg",
+     tics=40, sound=True, setup=lambda out: (out / "extras.cfg").write_text("music 3\n"),
+     check=music_setups(3), doc="... and a setup that was kept is the one the next start plays")
+case("music-kept-off", "play", "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg",
+     tics=40, sound=True, setup=lambda out: (out / "extras.cfg").write_text("music 0\n"),
+     check=music_setups(0), doc="... also when it was none")
+case("music-kept-old", "play", "-warp 1 1 -sndtrace {out}/snd.trace -features {out}/extras.cfg",
      tics=40, sound=True, setup=lambda out: (out / "extras.cfg").write_text("music 6\n"),
-     check=music_setups(6), doc="... and a setup that was kept is the one the next start plays")
-case("music-midi", "play", "-warp 1 1 -music 4 -sndtrace {out}/snd.trace", wad="midi",
-     tics=70, sound=True, check=music_setups(4),
+     check=music_setups(3), doc="... and a number from when there were seven is the last there is now")
+case("music-midi", "play", "-warp 1 1 -music 3 -sndtrace {out}/snd.trace", wad="midi",
+     tics=70, sound=True, check=music_setups(3),
      doc="a level whose song is a MIDI file: the game hands it to the sound code")
 
 case("secret-on", "play", f"-warp 1 1 -secrets 1 {PLAIN}", wad="secret", tics=30, keyframes=(20,),
@@ -808,8 +814,7 @@ case("monkey-long", "stress", "-warp 1 6 -skill 4 -monkey 66", tics=40000, hash=
 def sound(name, scene, options, doc, **kw):
     """
     A scene of tools/sound-scenes, or one of the case's own (its lines).
-    With --asan it is played on the sanitizer build as well, unless the
-    OPL player has a part in it (twin=False).
+    With --asan it is played on the sanitizer build as well.
     """
     if "\n" in scene:
         kw["setup"] = lambda out, text=scene: (out / "scene.txt").write_text(text)
@@ -827,48 +832,52 @@ for scene, what in (("combat", "a fire fight"), ("solo", "single effects"),
     sound(f"snd-{scene}", scene, "", f"{what}, default options")
 sound("snd-lab15", "combat", "-sndres 3400 -sndboost 12 -gamevol 15 -sndrate 22050 -sndpc 1 -sndpcgain 200",
       "a fire fight with DOOM Lab 15's options")
-sound("snd-opl", "music-e1m1", "-mussynth opl", "the E1M1 music on the software OPL2", twin=False)
+sound("snd-opl", "music-e1m1", "-mussynth opl", "the E1M1 music on the software OPL2")
 
-# The music setups of the Pager extras (-music 1 to 7). Each must sound
-# exactly as the options that make it up: for 1, 2, 6 and 7 those it was
-# compared by ear with on the buzzer (the sound lab,
-# tools/make-sound-lab.sh), for 3 to 5 the two pulse voices and one of the
-# drum kits that have a voice of their own, with the music stepping back to a
-# quarter under effects as it did in the game then; and no music is the
-# effects alone.
+# The music setups of the Pager extras (-music 1 to 3): the three that held
+# up by ear on the buzzer (the sound labs; perf/OPTIMIZATION_RESEARCH.md).
+# Each must sound exactly as the options that make it up, with the music
+# stepping back to a quarter under effects; and no music is the effects
+# alone.
+PULSE = "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100"
+OPL = "-mussynth opl -mustranspose 0 -mushpf 1000 -musdrive 600"
 MUSIC_SETUPS = (
-    ("pulse", "two square-wave voices",
-     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 0"),
-    ("drums", "three voices and drums",
-     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 3 -musdrums 1"),
-    ("soft", "two voices and soft drums",
-     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 2"),
-    ("blip", "two voices and drums of blips",
-     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 3"),
-    ("kick", "two voices, kick and snare",
-     "-mussynth pulse -mustranspose 24 -mushpf 0 -musdrive 100 -musvoices 2 -musdrums 4"),
-    ("opl", "OPL, its bass filtered", "-mussynth opl -mustranspose 0 -mushpf 1000 -musdrive 600"),
-    ("fuzz", "OPL, fuzzy bass", "-mussynth opl -mustranspose 0 -mushpf 0 -musdrive 300"),
+    ("oplkit", "OPL at twice the rate, its drums from the soft kit", f"{OPL} -musos 2 -opldrums 2"),
+    ("pulse", "two square-wave voices", f"{PULSE} -musvoices 2 -musdrums 0"),
+    ("soft", "two voices and soft drums", f"{PULSE} -musvoices 2 -musdrums 2"),
 )
+# What was a setup of its own when there were seven, and is options now.
+MUSIC_OPTIONS = {
+    "drums": ("three voices and drums", f"{PULSE} -musvoices 3 -musdrums 1"),
+    "blip": ("two voices and drums of blips", f"{PULSE} -musvoices 2 -musdrums 3"),
+    "kick": ("two voices, kick and snare", f"{PULSE} -musvoices 2 -musdrums 4"),
+    "opl": ("OPL, its bass filtered", OPL),
+    "fuzz": ("OPL, fuzzy bass", "-mussynth opl -mustranspose 0 -mushpf 0 -musdrive 300"),
+}
+DRUMS = "-musduck 25 " + MUSIC_OPTIONS["drums"][1]
+BLIP = "-musduck 25 " + MUSIC_OPTIONS["blip"][1]
 sound("snd-lab-none", "mix", "-musgain 0", "effects, the music turned down to nothing")
 sound("snd-music-0", "mix", "-music 0", "no music: the same", same_sound="snd-lab-none")
 for n, (name, what, options) in enumerate(MUSIC_SETUPS, 1):
-    opl = "opl" in options
-    sound(f"snd-lab-{name}", "mix", f"-musduck 25 {options}", f"effects over music, by its options: {what}",
-          twin=not opl)
-    sound(f"snd-music-{n}", "mix", f"-music {n}", f"music setup {n}: the same", same_sound=f"snd-lab-{name}",
-          twin=not opl)
+    sound(f"snd-lab-{name}", "mix", f"-musduck 25 {options}", f"effects over music, by its options: {what}")
+    sound(f"snd-music-{n}", "mix", f"-music {n}", f"music setup {n}: the same", same_sound=f"snd-lab-{name}")
+for name, (what, options) in MUSIC_OPTIONS.items():
+    sound(f"snd-lab-{name}", "mix", f"-musduck 25 {options}", f"effects over music, by its options: {what}")
+sound("snd-opl-blip", "music-e1m1", "-mussynth opl -opldrums 3",
+      "the OPL music, its drums from another kit of the mixer's")
 sound("snd-setups", "music-setups", "",
-      "the setup changed while a song plays: under effects, paused, between songs", twin=False)
+      "the setup changed while a song plays: under effects, paused, between songs")
 sound("snd-kits", "music-kits", "",
-      "the drum kits: every kind of drum in each, then a song as the kit changes")
+      "the soft kit under both synths: every kind of drum, then a song as the setup changes")
 # No music is no work: whatever the game does with its songs, before a
 # setup was ever on and after one was turned off again, nothing is audible
 # but the scene's two pistol shots and the music from "on" to "off" (2 s on
 # the OPL player, 2 s on the pulse voices), and no synth runs outside those
 # 4 s. And for a song alone with -music 0: nothing audible, no synth.
+# (Music is on unless turned off since the three setups: these are what
+# "off" still has to mean.)
 sound("snd-off", "music-off", "-sndlog -audible {out}/audible.txt",
-      "music off: nothing runs, before it was on and after it was turned off", twin=False,
+      "music off: nothing runs, before it was on and after it was turned off",
       check=audible((2000, 2512), (4000, 6000), (11000, 11512), (13000, 15000), synth=500))
 sound("snd-off-e1m1", "music-e1m1", "-music 0 -sndlog -audible {out}/audible.txt",
       "the E1M1 music with music off: nothing to hear and no synth", check=audible(synth=0))
@@ -878,27 +887,27 @@ sound("snd-off-midi", "music-e1m1", "-music 0 -sndlog -audible {out}/audible.txt
 # MIDI files on the pulse voices. E1M1's song as a MIDI file that says what
 # its MUS score says (the WADs midi*, tests/musmidi.py) has to come out as
 # the very samples of the score: with the drums that share the voices
-# (setup 2, where every event's place in the order counts) and with a kit
-# on its own voice.
-sound("snd-midi", "mix", "-music 2", "E1M1 as a MIDI file: the samples of the MUS score",
+# (-musdrums 1, where every event's place in the order counts) and with a
+# kit on its own voice.
+sound("snd-midi", "mix", DRUMS, "E1M1 as a MIDI file: the samples of the MUS score",
       wad="midi", same_sound="snd-lab-drums")
-sound("snd-midi-kit", "mix", "-music 4", "... and with a drum kit", wad="midi", same_sound="snd-lab-blip")
-sound("snd-midi-rich", "mix", "-music 2",
+sound("snd-midi-kit", "mix", BLIP, "... and with a drum kit", wad="midi", same_sound="snd-lab-blip")
+sound("snd-midi-rich", "mix", DRUMS,
       "... with running status, a change of tempo, a wider pitch wheel, expression, and all a player skips",
       wad="midi_rich", same_sound="snd-lab-drums")
-sound("snd-midi-tracks", "mix", "-music 1", "... as a track for each channel", wad="midi_tracks",
+sound("snd-midi-tracks", "mix", "-music 2", "... as a track for each channel", wad="midi_tracks",
       same_sound="snd-lab-pulse")
 # Tracks are played in their order where events fall on the same tick,
 # which is not the order of the score: where voices are taken from each
 # other that can be heard, and has to be the one-track file in that order.
-sound("snd-midi-merged", "mix", "-music 2", "one track, in the order of the file with a track for each channel",
+sound("snd-midi-merged", "mix", DRUMS, "one track, in the order of the file with a track for each channel",
       wad="midi_merged")
-sound("snd-midi-order", "mix", "-music 2", "... which is how the tracks are played", wad="midi_tracks",
+sound("snd-midi-order", "mix", DRUMS, "... which is how the tracks are played", wad="midi_tracks",
       same_sound="snd-midi-merged")
 BEND = "0 musvol 120\n0 music D_BEND{} 0\n3400 end\n"
-sound("snd-midi-bend-plain", BEND.format("P"), "-music 1",
+sound("snd-midi-bend-plain", BEND.format("P"), "-music 2",
       "notes up to an octave from where they were written, bent by a part of a semitone", wad="midi_bend")
-sound("snd-midi-bend", BEND.format("W"), "-music 1",
+sound("snd-midi-bend", BEND.format("W"), "-music 2",
       "... are what the pitch wheel makes of one note when a file lets it reach 12 semitones",
       wad="midi_bend", same_sound="snd-midi-bend-plain")
 # What a WAD may hold in place of a MIDI file: each of them for 80 ms,
@@ -906,14 +915,19 @@ sound("snd-midi-bend", BEND.format("W"), "-music 1",
 # that is not the file's.
 DAMAGED = ("0 musvol 120\n" + "".join(f"{n * 80} music D_F{n:03} 1\n" for n in range(MIDI_DAMAGED))
            + f"{MIDI_DAMAGED * 80} end\n")
-sound("snd-midi-damaged", DAMAGED, "-music 2", f"{MIDI_DAMAGED} damaged MIDI files, one after the other",
+sound("snd-midi-damaged", DAMAGED, DRUMS, f"{MIDI_DAMAGED} damaged MIDI files, one after the other",
       wad="midi_damaged")
-sound("snd-midi-damaged-kit", DAMAGED, "-music 4", "... with a drum kit", wad="midi_damaged")
+sound("snd-midi-damaged-kit", DAMAGED, BLIP, "... with a drum kit", wad="midi_damaged")
+sound("snd-midi-damaged-opl", DAMAGED, "-music 1", "... and on the OPL player, which is what a first start plays",
+      wad="midi_damaged")
 # The MIDI music of SIGIL and SIGIL II, which is what this is for: ten
 # seconds of each first level's song, sounding all the while.
 for wad, song in (("sigil", "E3M1"), ("sigil2", "E6M1")):
     sound(f"snd-{wad}", f"0 musvol 120\n0 music D_{song} 1\n10000 end\n",
-          "-music 4 -sndlog -audible {out}/audible.txt", f"the music of {wad}.wad's first level",
+          BLIP + " -sndlog -audible {out}/audible.txt", f"the music of {wad}.wad's first level",
+          wad=wad, check=audible((0, 10000), synth=1250))
+    sound(f"snd-{wad}-opl", f"0 musvol 120\n0 music D_{song} 1\n10000 end\n",
+          "-music 1 -sndlog -audible {out}/audible.txt", "... and on the OPL player, as a first start plays it",
           wad=wad, check=audible((0, 10000), synth=1250))
 
 # ---- ext: other IWADs, hashes only ----

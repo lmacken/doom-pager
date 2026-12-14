@@ -2,7 +2,7 @@
  "definition": "hl doom1 -script {root}/tools/sound-scenes/music-off.txt -sndlog -audible {out}/audible.txt end=quit tics=0 hash=0",
  "end_tic": 0,
  "hash": [
-  "43869f7fd3411c6350220e89481a249be65295fedcb8d30592d9860bab86814f"
+  "bd9a273c5b945ebd42cfb629adc67676f47d63fc493a00113409c811c00e75ee"
  ],
  "stats": {
   "seconds": 19.0

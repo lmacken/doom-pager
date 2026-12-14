@@ -1,0 +1,11 @@
+{
+ "definition": "hl sigil -script {out}/scene.txt -music 1 -sndlog -audible {out}/audible.txt end=quit tics=0 hash=0",
+ "end_tic": 0,
+ "hash": [
+  "7daf33bc0c96b23ed3b2338b4ea359fa63fc6ccecc6311ad7eb2e3abdb80d4bd"
+ ],
+ "stats": {
+  "seconds": 10.0
+ },
+ "frames": {}
+}

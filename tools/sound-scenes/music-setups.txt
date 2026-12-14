@@ -1,39 +1,39 @@
 # the music setup changed while a game goes on: what the "Pager extras" page
-# does to the music module (musicmode: 0 none, 1-7 the setups of
-# i_pagersound.c; here the two pulse setups that came first, 1 and 2, and
-# the two of the OPL player, 6 and 7). Each from silence and from every
-# other kind, under effects, while paused, with no song on, across a change
-# of song, and with the volume at nothing.
+# does to the music module (musicmode: 0 none, 1-3 the setups of
+# i_pagersound.c: 1 the OPL player with the soft kit for its drums, 2 two
+# pulse voices, 3 those and soft drums). Each from silence and from another
+# kind, under effects, while paused, with no song on, across a change of
+# song, and with the volume at nothing.
 0     musvol 64
 0     musicmode 0
 0     music D_E1M1 1
 500   sfx 0 pistol 64
-1000  musicmode 1
+1000  musicmode 2
 1800  sfx 0 pistol 64
-2500  musicmode 2
+2500  musicmode 3
 3300  sfx 1 shotgn 64
-4000  musicmode 6
+4000  musicmode 1
 4800  sfx 0 pistol 64
-5500  musicmode 7
+5500  musicmode 2
 6300  sfx 1 shotgn 64
 7000  musicmode 0
 7500  sfx 0 pistol 64
-8000  musicmode 6
+8000  musicmode 1
 8500  pause
-8800  musicmode 1
+8800  musicmode 2
 9200  resume
 9800  pause
-10000 musicmode 7
+10000 musicmode 1
 10400 resume
 11000 musstop
-11200 musicmode 2
+11200 musicmode 3
 11500 music D_E1M2 1
 12500 musicmode 0
 12700 music D_INTER 1
-13000 musicmode 6
+13000 musicmode 1
 14000 musvol 0
-14300 musicmode 1
+14300 musicmode 2
 14600 musvol 64
 15500 musstop
-15700 musicmode 7
+15700 musicmode 1
 16000 end

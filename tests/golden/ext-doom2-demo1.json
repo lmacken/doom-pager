@@ -43,13 +43,14 @@
   "same_tic": 42,
   "skipped_tics": 0,
   "visplanes": 50,
+  "visplanes_limit": 1024,
   "drawsegs": 103,
-  "drawsegs_limit": 512,
+  "drawsegs_limit": 4096,
   "vissprites": 75,
-  "vissprites_limit": 256,
+  "vissprites_limit": 512,
   "openings_left": 59467,
   "things": 231,
-  "zone_free": 7311336,
+  "zone_free": 7310692,
   "zone_free_limit": 8388608
  },
  "frames": {}
