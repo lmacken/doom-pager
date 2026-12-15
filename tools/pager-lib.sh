@@ -123,7 +123,11 @@ trap restore EXIT
 trap 'exit 1' HUP INT TERM
 
 "$INITD/bluetoothd" stop 2>/dev/null
-if command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
+# (TAKEOVER=service, set ahead of these lines: the Pager's program is
+# stopped also where it could lend its screen. Lent, it keeps its idle
+# timers running and sees no buttons, the game having them: it dims the
+# screen after dim_timeout and switches it off after lcd_timeout.)
+if [ "${TAKEOVER:-ui}" != service ] && command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
     TOOK=ui
     PINEAPPLE_PINEAPD_STOP >/dev/null 2>&1
 else

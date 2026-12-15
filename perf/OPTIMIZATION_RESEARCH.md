@@ -3036,13 +3036,23 @@ trap: `PINEAPPLE_PINEAPD_RESPAWN on`, `UI_RELEASE` (if that fails,
 restart the program). The engine grabs the one input device (`keys`) for
 itself either way.
 
-**Not yet run on a Pager.** Open until it has: whether the program's idle
-timers (dim after 15 s, off after 60 s on this unit) act on the backlight
-while the game has the screen; what a frame costs with the program
-alive, PineAP stopped and PineAP scanning; whether `UI_TAKEOVER` answers
-outside a running payload. `build/eff/takeover-test.sh` measures the
-first two and the time until the Pager answers again, both ways; it
-takes the screen for three and a half minutes and wants somebody there.
+**Run on a Pager** (2026-12-15, firmware 2.1.0, the single payload of
+section 29's time, a game of the shareware episode): `LIST_PICKER` and
+the takeover work, and the Pager's menu is back the moment the game
+ends. But the program keeps its idle timers while its screen is lent,
+and the game has the buttons: "the game went dim within a few seconds,
+then came back to full brightness... then the screen went black shortly
+after for a few seconds and came back". That is `dim_timeout` (15 s) and
+`lcd_timeout` (60 s) of this unit, and the coming back is the payload's
+keeper, which looks at the backlight every two seconds. So the payload
+has a setting, `TAKEOVER`, and it says `service`: the program is stopped
+for the game, the old way, with which nothing dims ("great that fixed
+it"). `ui` is still there and tested against stand-ins.
+
+Not tried: leaving the buttons to both under a takeover (the engine
+takes them exclusively, `EVIOCGRAB`), so that the program's idle timer
+starts again with every press. Not measured: what a frame costs with the
+program alive (`build/eff/takeover-test.sh`).
 
 ## 27. Stripes along the walls: lighting settings tried and put off (2026-12-14)
 

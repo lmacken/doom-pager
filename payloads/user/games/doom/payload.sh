@@ -27,6 +27,15 @@ EXTRAS="$PAYLOAD_DIR/extras.cfg"
 # dark. Take the options out, last first, for DOOM's own picture.
 LOOK="-direct -truelight -translucent -brightmaps"
 
+# How the game gets the screen and the buttons. service: the Pager's own
+# program is stopped for the game and started again after it, which takes
+# a few seconds each way. ui: firmware 1.1.2 and later can lend them
+# (UI_TAKEOVER) with the program still running, and has them back at once;
+# but the program then dims the screen after a few seconds without a
+# button, and later switches it off, and the game has the buttons. Seen
+# on firmware 2.1.0: service until that is settled.
+: "${TAKEOVER:=service}"
+
 # Something is missing: a dialog where the firmware has one (1.0.8 and
 # later), and a line in the payload's log in any case
 fail() {
@@ -226,7 +235,8 @@ fi
 
 # Firmware that cannot hand its screen over takes a few seconds to stop its
 # program: a spinner for that time (it goes with the program)
-command -v UI_TAKEOVER >/dev/null 2>&1 || START_SPINNER "$WAITING" >/dev/null 2>&1
+{ [ "$TAKEOVER" != service ] && command -v UI_TAKEOVER >/dev/null 2>&1; } \
+    || START_SPINNER "$WAITING" >/dev/null 2>&1
 
 # >>> the screen, the buttons and the buzzer go to the game (tools/pager-lib.sh) >>>
 # Firmware 1.1.2 and later hand the screen and the buttons to a payload
@@ -271,7 +281,11 @@ trap restore EXIT
 trap 'exit 1' HUP INT TERM
 
 "$INITD/bluetoothd" stop 2>/dev/null
-if command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
+# (TAKEOVER=service, set ahead of these lines: the Pager's program is
+# stopped also where it could lend its screen. Lent, it keeps its idle
+# timers running and sees no buttons, the game having them: it dims the
+# screen after dim_timeout and switches it off after lcd_timeout.)
+if [ "${TAKEOVER:-ui}" != service ] && command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
     TOOK=ui
     PINEAPPLE_PINEAPD_STOP >/dev/null 2>&1
 else

@@ -689,9 +689,14 @@ def payload_calls(*expected, any_order=(), engine=None):
     return check
 
 
-def payload_case(name, doc, payload="doom", expect=(), any_order=(), engine=None, **stage):
+def payload_case(name, doc, payload="doom", expect=(), any_order=(), engine=None, takeover_as="ui", **stage):
+    """takeover_as: the payload's TAKEOVER setting (ui: it asks the Pager to
+    lend its screen; None: as the payload has it, which is the old way)."""
+    env = {"_PAYLOAD_HOME": "{out}/home", "INITD": "{out}/initd"}
+    if takeover_as:
+        env["TAKEOVER"] = takeover_as
     case(name, "payload", f"{PAYLOADS}/{payload}/payload.sh", program="script", end="quit", golden=False,
-         hash=0, stats=False, timeout=60, env={"_PAYLOAD_HOME": "{out}/home", "INITD": "{out}/initd"},
+         hash=0, stats=False, timeout=60, env=env,
          setup=pager_stage(**stage), check=payload_calls(*expect, any_order=any_order, engine=engine), doc=doc)
 
 
@@ -721,6 +726,12 @@ payload_case("payload-ui-refused", "the Pager refuses the takeover: its program 
                               "pineapd stop", "doomgeneric -iwad"),
              any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
                         "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"))
+payload_case("payload-service", "as the payload is set: the Pager's program is stopped for the game though it could lend its screen",
+             takeover_as=None,
+             expect=BEFORE + ("START_SPINNER Loading DOOM...", "bluetoothd stop", "php8-fpm stop", "nginx stop",
+                              "pineapplepager stop", "pineapd stop", "doomgeneric -iwad"),
+             any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
+                        "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"), engine=SHAREWARE_GAME)
 payload_case("payload-old", "firmware before 1.0.8: no list, the game played last; the Pager's program is stopped for it",
              firmware="old",
              expect=("LOG DOOM (Shareware)", "WAIT_FOR_INPUT", "START_SPINNER Loading DOOM...", "bluetoothd stop",
