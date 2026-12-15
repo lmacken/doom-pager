@@ -107,10 +107,10 @@ With this repository cloned there is a script that does it for a whole folder: p
 The payload lists what it finds in its `wads/` folder (`/root/payloads/user/games/doom/wads/`) when it starts:
 
 - the games of the tables above, by their names;
-- **any other WAD**: an IWAD as a game of its own, a PWAD on top of DOOM II if it has maps named `MAP01` and so on, otherwise on top of DOOM. One whose game is not there is listed all the same and says what it needs. It is listed under the name it gives itself (the `GAMECONF` lump of the 2024 release's WADs, which also says which game it is for), else under the name a well-known WAD of that file name goes by (`sunlust.wad` is Sunlust, `av.wad` Alien Vendetta, `freedoom2.wad` Freedoom: Phase 2; some ninety of them, in `payload.sh`), else under its file's name. A PWAD without any map is marked **(no maps)**: textures or sounds made for other WADs, which change nothing by themselves;
+- **any other WAD**: an IWAD as a game of its own, a PWAD on top of DOOM II if it has maps named `MAP01` and so on, otherwise on top of DOOM (`doom.wad`: the shareware game takes no add-ons, as it never did). One whose game is not there is listed all the same and says what it needs. It is listed under the name it gives itself (the `GAMECONF` lump of the 2024 release's WADs, which also says which game it is for), else under the name a well-known WAD of that file name goes by (`sunlust.wad` is Sunlust, `av.wad` Alien Vendetta, `freedoom2.wad` Freedoom: Phase 2; nearly a hundred of them, in `payload.sh`), else under its file's name. A PWAD without any map is marked **(no maps)**: textures or sounds made for other WADs, which change nothing by themselves;
 - **Deathmatch (online)**.
 
-The list is in alphabetical order, with deathmatch after the WADs. Each game keeps its saved games in a folder of its own (`saves/` in the payload).
+The list is in alphabetical order, with deathmatch after the WADs. Each game keeps its saved games in a folder of its own under `saves/` in the payload; only the shareware game saves beside the engine (`.savegame/`), as it always has.
 
 An install from before there was one payload had a payload for each WAD and one for deathmatch. `./install-wads.sh deploy` moves their WADs and saved games into the DOOM payload and removes them. The shareware WAD used to be beside the engine: the payload finds it there too, and a deploy moves it into `wads/`.
 
@@ -183,7 +183,7 @@ The payload asks for a picture that DOOM's own renderer cannot draw. DOOM draws 
 | `-sbar hud\|stretch\|1x` | What the Status bar extra starts as, by name: the HUD (default), the status bar across the full width, or the status bar at one art pixel per panel pixel |
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
-| `-direct` | Draw the view of a level straight into the panel's image, 16 bits a pixel. The same picture as without, for 16 % less work a frame |
+| `-direct` | Draw the view of a level straight into the panel's image, 16 bits a pixel. The same picture as without, but for a few pixels of a spectre, for 16 % less work a frame |
 | `-truelight` | With `-direct`: light levels in the panel's colours, 64 of them, dithered. `-lightlevels 32` for DOOM's count, `-nolightdither` for no dither |
 | `-translucent` | With `-direct`: fireballs, plasma, smoke, teleport fog and explosions are see-through; the ones that glow are added to what is behind them |
 | `-brightmaps` | With `-direct`: what is lit by itself in a wall texture (a computer panel's lamps, an exit sign) is drawn at full brightness |
@@ -262,7 +262,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 187 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 407, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 189 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 409, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 GitHub Actions runs the quick set, and again under the address sanitizer, on every push to a branch other than `main` and every pull request (`.github/workflows/tests.yml`). `main` on GitHub takes only commits that have passed it: push with `tools/push-main.sh`, which sends the commit to the branch `ci-staging`, waits for the tests and then pushes it to `main`. A plain `git push` of an untested commit is refused. It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. It builds that commit the way `./build.sh build` does, which gives the same binary byte for byte, and warns when the packaged engine is another one. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
 
@@ -343,8 +343,8 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 | **GCC 13 IPA Optimizations** | `-fipa-pta`, `-fmodulo-sched`, `-fsched-pressure`, `-fsplit-paths` |
 | **Precomputed Row Offsets** | No multiply in the inner render loops |
 | **Cache-Aligned Tables** | Lookup tables aligned to 32-byte cache lines |
-| **mobj_t Cache Layout** | Hot fields grouped in the first two cache lines |
-| **Static, stripped binary** | 938 KB |
+| **mobj_t Cache Layout** | Hot fields grouped in the first three cache lines |
+| **Static, stripped binary** | 960 KB |
 
 The changelog's [Performance](CHANGELOG.md#performance) section has what each of these measured, on the Pager and under emulation, and what was tried and left out.
 
@@ -357,7 +357,7 @@ The changelog's [Performance](CHANGELOG.md#performance) section has what each of
 -fsection-anchors -fprefetch-loop-arrays
 -fipa-pta -fmodulo-sched -fmodulo-sched-allow-regmoves
 -fsched-pressure -fsplit-paths
--fprofile-use -fprofile-partial-training
+-fprofile-use -fprofile-partial-training -fprofile-correction
 ```
 
 ### Payload Optimizations
@@ -393,8 +393,8 @@ However a payload ends, also when it is stopped from the web interface, the Page
 
 ## Future Ideas
 
-- **Kernel module** (`doom_fb.ko`) for bypassing fbtft overhead and direct USB bulk transfers
-- **DMA transfers** for framebuffer writes (CH347 USB-to-SPI bridge currently lacks DMA)
+- **Kernel module** (`doom_fb.ko`) for bypassing fbtft overhead
+- **DMA transfers** for framebuffer writes
 - **Dirty rectangle tracking** to only update changed screen regions
 - **DOOM theme ringtone** using the piezoelectric buzzer
 - **Boom and MBF map features**, for the many WADs that need them

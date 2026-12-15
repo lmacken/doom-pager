@@ -821,11 +821,12 @@ payload_case("payload-any-wad", "a WAD nobody has heard of, with maps for DOOM I
              any_order=("bluetoothd start", "LOG DOOM exited."),
              engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/Anymaps.wad "
                     "-savedir {out}/home/saves/anymaps -features {out}/home/extras.cfg " + LOOK_ARGS)
-payload_case("payload-any-wad-doom", "... with maps for DOOM and no doom.wad here: on the shareware game",
+# (The engine takes no add-on on the shareware game, "You cannot -file with
+# the shareware version", so that one is nobody's game.)
+payload_case("payload-any-wad-doom", "... with maps for DOOM and no doom.wad here: it needs doom.wad, the shareware game takes no add-ons",
              files=UNKNOWN, pick="e1remix",
-             expect=(LIST_UNKNOWN, "LOG e1remix", "WAIT_FOR_INPUT") + AFTER_UI,
-             any_order=("bluetoothd start", "LOG DOOM exited."),
-             engine="-iwad {out}/home/wads/doom1.wad -file {out}/home/wads/e1remix.wad -savedir {out}/home/saves/e1remix -features")
+             expect=(LIST_UNKNOWN, "LOG red ERROR: e1remix needs doom.wad, which is not in wads/",
+                     "ERROR_DIALOG DOOM: e1remix needs doom.wad, which is not in wads/"))
 payload_case("payload-any-iwad", "... a game of its own",
              files=UNKNOWN, pick="owngame",
              expect=(LIST_UNKNOWN, "LOG owngame", "WAIT_FOR_INPUT") + AFTER_UI,
@@ -836,6 +837,18 @@ payload_case("payload-needs", "a WAD whose game is not here is in the list all t
              expect=("LIST_PICKER DOOM Anymaps DOOM (Shareware) " + DEATHMATCH + " Anymaps",
                      "LOG red ERROR: Anymaps needs doom2.wad, which is not in wads/",
                      "ERROR_DIALOG DOOM: Anymaps needs doom2.wad, which is not in wads/"))
+payload_case("payload-needs-known", "... and so are the add-ons everybody knows, when their game is not here",
+             files=(("home/wads/sigil.wad", "PWAD", "E5M1"), ("home/wads/NERVE.WAD", "PWAD", "MAP01")), pick="SIGIL",
+             expect=("LIST_PICKER DOOM DOOM (Shareware) No Rest for the Living SIGIL " + DEATHMATCH + " DOOM (Shareware)",
+                     "LOG red ERROR: SIGIL needs doom.wad, which is not in wads/",
+                     "ERROR_DIALOG DOOM: SIGIL needs doom.wad, which is not in wads/"))
+payload_case("payload-any-wad-twice", "a WAD that is in wads/ and beside the engine as well, in whatever case, is in the list once",
+             files=(("home/wads/doom2.wad", "IWAD", ""), ("home/wads/Twice.wad", "PWAD", "MAP01"),
+                    ("home/twice.WAD", "PWAD", "MAP01")), pick="Twice",
+             expect=("LIST_PICKER DOOM DOOM (Shareware) DOOM II Twice " + DEATHMATCH + " DOOM (Shareware)",
+                     "LOG Twice", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/Twice.wad -savedir {out}/home/saves/twice -features")
 # What a WAD is called in the list: what it says itself (GAMECONF, which
 # also names its game: here against what its maps look like), else what a
 # well-known WAD of that file name is called, else its file's name; two

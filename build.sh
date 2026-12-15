@@ -183,7 +183,7 @@ want_pgo() {
         return 0
     fi
     say "No emulator on this host (podman and the images of tools/setup.sh): building without a profile."
-    echo "    The engine works the same and is some 5% slower at drawing a frame. It is not the build that CI tests."
+    echo "    The engine works the same and is about 3% slower at drawing a frame. It is not the build that CI tests."
     return 1
 }
 
@@ -277,13 +277,8 @@ cmd_deploy() {
 
     say "Deploying to $PAGER"
     $PAGER_SSH -n "$PAGER" "mkdir -p $DEST/doom/wads" || die "cannot make $DEST/doom/wads on the Pager"
-    # The shareware game is in wads/ with every other WAD. Earlier releases
-    # had it beside the engine: moved, where wads/ has none yet.
-    $PAGER_SSH -n "$PAGER" "cd $DEST/doom && if [ -f doom1.wad ] && [ ! -L doom1.wad ] && [ ! -e wads/doom1.wad ]; then mv doom1.wad wads/doom1.wad && echo '    doom1.wad: moved into wads/'; fi" \
-        || die "could not move doom1.wad into $DEST/doom/wads on the Pager"
     local listing wadlisting new old f
     listing=$(pager_listing "$PAGER" "$DEST/doom") || die "cannot read $DEST/doom on the Pager"
-    wadlisting=$(pager_listing "$PAGER" "$DEST/doom/wads") || die "cannot read $DEST/doom/wads on the Pager"
 
     echo "  doom"
     new=$(sha256sum "$dir/doomgeneric" | cut -d' ' -f1)
@@ -294,8 +289,14 @@ cmd_deploy() {
         echo "    the engine that was there is kept as doomgeneric.prev (./build.sh rollback)"
     fi
     put "$dir/doomgeneric" "$DEST/doom" "$listing" 755
-    put "$dir/wads/doom1.wad" "$DEST/doom/wads" "$wadlisting" 644
     put "$dir/payload.sh" "$DEST/doom" "$listing" 755
+    # The shareware game is in wads/ with every other WAD. Earlier releases
+    # had it beside the engine: moved, where wads/ has none yet, and only
+    # now that the payload on the Pager is one that looks into wads/.
+    $PAGER_SSH -n "$PAGER" "cd $DEST/doom && if [ -f doom1.wad ] && [ ! -L doom1.wad ] && [ ! -e wads/doom1.wad ]; then mv doom1.wad wads/doom1.wad && echo '    doom1.wad: moved into wads/'; fi" \
+        || die "could not move doom1.wad into $DEST/doom/wads on the Pager"
+    wadlisting=$(pager_listing "$PAGER" "$DEST/doom/wads") || die "cannot read $DEST/doom/wads on the Pager"
+    put "$dir/wads/doom1.wad" "$DEST/doom/wads" "$wadlisting" 644
     put "$dir/SHA256SUMS" "$DEST/doom" "$listing" 644
     $PAGER_SSH -n "$PAGER" "cd $DEST/doom && sha256sum -c SHA256SUMS >/dev/null" \
         || die "the files in $DEST/doom are not what SHA256SUMS says"

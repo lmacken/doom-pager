@@ -48,7 +48,7 @@ if [ "$(check "$sha")" = success ]; then
     say "${sha:0:7} has passed the tests already"
 else
     say "Pushing ${sha:0:7} to $STAGING for the tests"
-    git push -q --force origin "HEAD:refs/heads/$STAGING"
+    git push -q --force origin "$sha:refs/heads/$STAGING"
     id=""
     for _ in $(seq 30); do
         id=$(gh run list -R "$REPO" -w "$WORKFLOW" -c "$sha" -L 1 --json databaseId -q '.[0].databaseId // empty')
@@ -62,4 +62,4 @@ else
 fi
 
 say "Pushing ${sha:0:7} to main"
-git push origin HEAD:main
+git push origin "$sha:refs/heads/main"

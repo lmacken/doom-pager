@@ -9,8 +9,11 @@
 # shareware one that comes in it, and any WAD copied there, whether
 # anybody has heard of it or not:
 #   scp sunlust.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
-# It asks which one to play (LIST_PICKER, firmware 1.0.8 and later; without
-# it, the game played last), and starts the engine on that one.
+# It asks which one to play (LIST_PICKER, firmware 1.0.8 and later), and
+# starts the engine on that one. Firmware without the list has nothing to
+# ask with: there it starts the game that the file last-game names, which
+# is the shareware game unless somebody has written another one's name
+# from the list into it.
 #
 # Where this payload lives: the firmware says (1.0.9 and later), and it is
 # installed here
@@ -52,11 +55,16 @@ chmod +x "$ENGINE"
 # ---- the games that are here ---------------------------------------------
 
 # The WADs: whatever is in wads/, and then any WAD beside the engine, where
-# earlier releases kept the shareware one. (Of two files that are the
-# same game, the first counts: the one in wads/.)
+# earlier releases kept the shareware one. (Of two files of one name,
+# whatever case it is written in, the first counts: the one in wads/.)
 WADS=()
+HAVE=/
 for W in "$PAYLOAD_DIR"/wads/*.[wW][aA][dD] "$PAYLOAD_DIR"/WADS/*.[wW][aA][dD] "$PAYLOAD_DIR"/*.[wW][aA][dD]; do
-    [ -f "$W" ] && WADS+=("$W")
+    [ -f "$W" ] || continue
+    BASE=${W##*/}; BASE=${BASE,,}
+    case "$HAVE" in *"/$BASE/"*) continue ;; esac
+    HAVE="$HAVE$BASE/"
+    WADS+=("$W")
 done
 
 # find_wad NAME...: the first of these (small letters) that is here, by
@@ -238,14 +246,16 @@ SHAREWARE=$(find_wad doom1.wad) && add_game "DOOM (Shareware)" "$SHAREWARE"
 ULTIMATE=$(find_wad doom.wad doomu.wad) && add_game "The Ultimate DOOM" "$ULTIMATE"
 SIGIL=$(find_wad sigil.wad sigil_v1_23.wad sigil_v1_21.wad sigil_v1_2.wad)
 SIGIL2=$(find_wad sigil2.wad sigil_ii_v1_0.wad sigil_ii_v1_1.wad)
-# (both an episode of their own in New Game: the engine knows them)
-[ -n "$ULTIMATE" ] && [ -n "$SIGIL" ] && add_game "SIGIL" "$ULTIMATE" -file "$SIGIL"
-[ -n "$ULTIMATE" ] && [ -n "$SIGIL2" ] && add_game "SIGIL II" "$ULTIMATE" -merge "$SIGIL2"
+# (both an episode of their own in New Game: the engine knows them. An
+# add-on whose game is not here is in the list all the same, and says what
+# it needs when it is picked.)
+[ -n "$SIGIL" ] && add_game "SIGIL" "${ULTIMATE:-needs doom.wad}" -file "$SIGIL"
+[ -n "$SIGIL2" ] && add_game "SIGIL II" "${ULTIMATE:-needs doom.wad}" -merge "$SIGIL2"
 DOOM2=$(find_wad doom2.wad) && add_game "DOOM II" "$DOOM2"
 NERVE=$(find_wad nerve.wad)
 MASTER=$(find_wad masterlevels.wad)
-[ -n "$DOOM2" ] && [ -n "$NERVE" ] && add_game "No Rest for the Living" "$DOOM2" -file "$NERVE"
-[ -n "$DOOM2" ] && [ -n "$MASTER" ] && add_game "Master Levels" "$DOOM2" -file "$MASTER"
+[ -n "$NERVE" ] && add_game "No Rest for the Living" "${DOOM2:-needs doom2.wad}" -file "$NERVE"
+[ -n "$MASTER" ] && add_game "Master Levels" "${DOOM2:-needs doom2.wad}" -file "$MASTER"
 TNT=$(find_wad tnt.wad) && add_game "TNT: Evilution" "$TNT"
 PLUTONIA=$(find_wad plutonia.wad) && add_game "Plutonia" "$PLUTONIA"
 
@@ -255,7 +265,9 @@ PLUTONIA=$(find_wad plutonia.wad) && add_game "Plutonia" "$PLUTONIA"
 # names, else the one its maps are for (MAP01 and so on: DOOM II; else
 # DOOM), and one that has no maps says so in the list: textures or sounds
 # for other WADs, not a game. One whose game is not here is in the list
-# all the same, and says what it needs when it is picked.
+# all the same, and says what it needs when it is picked. (The shareware
+# game is nobody's game here: the engine takes no add-on on it, as DOOM
+# never did.)
 for W in "${WADS[@]}"; do
     case "$W" in
         "$SHAREWARE"|"$ULTIMATE"|"$SIGIL"|"$SIGIL2"|"$DOOM2"|"$NERVE"|"$MASTER"|"$TNT"|"$PLUTONIA") continue ;;
@@ -284,7 +296,7 @@ for W in "${WADS[@]}"; do
     elif [ "$W_MAPS" = doom2 ]; then
         add_game "$TITLE" "${DOOM2:-needs doom2.wad}" -file "$W"
     else
-        add_game "$TITLE" "${ULTIMATE:-${SHAREWARE:-needs doom.wad}}" -file "$W"
+        add_game "$TITLE" "${ULTIMATE:-needs doom.wad}" -file "$W"
     fi
 done
 
@@ -312,8 +324,9 @@ DEATHMATCH="Deathmatch (online)"
 
 # ---- which one -----------------------------------------------------------
 
-# Without a list to pick from: the one played last; the first time, the
-# game that is always there
+# Without a list to pick from: the game that last-game names (the one
+# picked last, where there has been a list), else the game that is always
+# there
 LAST_FILE="$PAYLOAD_DIR/last-game"
 CHOICE=${LABELS[0]}
 [ -n "$SHAREWARE" ] && CHOICE="DOOM (Shareware)"
@@ -492,8 +505,8 @@ sleep 0.5
 # for a while, and later switches it off (dim_timeout and lcd_timeout of
 # its settings). Under a takeover it is still running and sees no buttons:
 # the game has them. So while the game runs the light is put back if it
-# changes. (Whether the firmware does dim a screen it has lent has not
-# been seen yet; if it does not, this does nothing.)
+# changes. (Seen on firmware 2.1.0: it does dim a screen it has lent, after
+# 15 seconds, and the light comes back a moment late each time.)
 BL=/sys/class/backlight/backlight_pwm
 KEEPER=
 if [ "$TOOK" = ui ] && [ -r "$BL/brightness" ]; then
