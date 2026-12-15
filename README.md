@@ -97,7 +97,7 @@ The WADs go into the `wads/` folder of the DOOM payload on the Pager (`/root/pay
 - **any other WAD**: an IWAD as a game of its own, a PWAD on top of DOOM II if it has maps named `MAP01` and so on, otherwise on top of DOOM. One whose game is not there is listed all the same and says what it needs. It is listed under the name it gives itself (the `GAMECONF` lump of the 2024 release's WADs, which also says which game it is for), else under the name a well-known WAD of that file name goes by (`sunlust.wad` is Sunlust, `av.wad` Alien Vendetta, `freedoom2.wad` Freedoom: Phase 2; some ninety of them, in `payload.sh`), else under its file's name. A PWAD without any map is marked **(no maps)**: textures or sounds made for other WADs, which change nothing by themselves;
 - **Deathmatch (online)**.
 
-The list opens on the game played last. A WAD copied into that folder by hand shows up just the same. Each game keeps its saved games in a folder of its own (`saves/` in the payload).
+The list is in alphabetical order, with deathmatch after the WADs, and opens on the game played last. A WAD copied into that folder by hand shows up just the same. Each game keeps its saved games in a folder of its own (`saves/` in the payload).
 
 An install from before there was one payload had a payload for each WAD and one for deathmatch. `./install-wads.sh deploy` moves their WADs and saved games into the DOOM payload and removes them.
 
@@ -379,5 +379,8 @@ However a payload ends, also when it is stopped from the web interface, the Page
 - [DOOM source code](https://github.com/id-Software/DOOM): GPL-2.0
 - [doomgeneric](https://github.com/ozkl/doomgeneric): GPL-2.0
 - [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom), which doomgeneric is made from and which more was taken from here (the DEHACKED reader, WAD merging, the OPL music player with DOSBox's DBOPL): GPL-2.0
-- [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) (interpolation, Episodes 5 and 6, No Rest for the Living) and [Woof](https://github.com/fabiangreffrath/woof) (UMAPINFO's table of thing names): GPL-2.0
+- [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) (interpolation, Episodes 5 and 6, No Rest for the Living, the BEX half of the DEHACKED reader, the brightmap tables, which come from [Doom Retro](https://github.com/bradharding/doomretro)) and [Woof](https://github.com/fabiangreffrath/woof) (UMAPINFO's table of thing names): GPL-2.0
+
+The changelog's [Credits](CHANGELOG.md#credits) say what was taken from each, and whose ideas were written again here.
+
 - `doom1.wad`: [Shareware](https://doomwiki.org/wiki/DOOM1.WAD) (freely distributable)
