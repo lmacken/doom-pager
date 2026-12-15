@@ -2,7 +2,7 @@
 
 What has changed in DOOM for the WiFi Pineapple Pager, newest first. A release is a tag of this repository. The engine is built from the [doomgeneric-pager](https://github.com/lmacken/doomgeneric-pager) fork, and its changes are listed here together with those of the payloads and the tools.
 
-## v7.0 (2026-12-11)
+## v7.0 (2026-12-14)
 
 The game at the panel's own resolution, with sound, a HUD, a page of extras for the Pager's buttons, and add-on WADs played as their authors meant them.
 
