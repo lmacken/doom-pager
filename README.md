@@ -34,10 +34,11 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 
 - **The panel's own resolution.** The game is drawn at 480×222, one sample for every pixel of the panel, with a field of view of 117°.
 - **About 25 frames a second**, each one whole, and motion drawn between game tics so that it stays even.
+- **Light in the panel's own colours.** The view is drawn straight into the panel's 16-bit image, with 64 dithered light levels where DOOM has 32 picked from 256 colours: the stripes along walls and the lines across floors are gone. Fireballs and plasma are see-through, and lamps stay lit in a dark room.
 - **A HUD in place of the status bar**: the view takes the full height, with health and armour at the bottom left, ammo and keys at the bottom right. The status bar is a Pager extra away.
 - **Sound effects and music** through the Pager's buzzer: DOOM's score as the Sound Blaster's chip played it, or on square-wave voices, or none. Which is a Pager extra.
 - **Pager extras**: auto use and autosave (both on from the start), a message when you find a secret, a crosshair, the status bar, vibration and D-pad lights when you are hurt, music, on a page of their own in the Options menu.
-- **Your own WADs**: every id game, SIGIL and SIGIL II as Episodes 5 and 6, No Rest for the Living and the Master Levels as games of their own. WADs that describe their maps in a UMAPINFO lump or change the game with a DEHACKED patch are read.
+- **Your own WADs, from one list**: the DOOM entry on the Pager shows every game it finds among your WADs, and deathmatch. Every id game, SIGIL and SIGIL II as Episodes 5 and 6, No Rest for the Living and the Master Levels as games of their own. WADs that describe their maps in a UMAPINFO lump or change the game with a DEHACKED patch are read.
 - **Multiplayer deathmatch** against other Pagers and desktop players.
 
 [CHANGELOG.md](CHANGELOG.md) has what changed in each release.
@@ -46,7 +47,9 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 
 | | |
 |:---:|:---:|
-| ![Pager Menu](img/menu-1.png) | ![Games Menu](img/menu-2.png) |
+| ![The list of games on the Pager](img/wad-chooser.png) | ![SIGIL II in the episode menu](img/sigil2-episodes.png) |
+
+*The DOOM payload's list of games, on the Pager's screen; and the episode menu with SIGIL II picked from it.*
 
 **Bring your own WADs!** Only the shareware `doom1.wad` is included. Place your legally obtained WAD files in the `wads/` directory to play the full games. There is one DOOM payload: it shows a list of every game it finds, and deathmatch.
 
@@ -77,6 +80,7 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 | | |
 |:---:|:---:|
 | ![SIGIL](img/sigil-wad-0.png) | ![SIGIL Gameplay](img/sigil-wad-6.png) |
+| ![SIGIL II: E6M2](img/sigil2-e6m2.png) | ![SIGIL II: E6M3](img/sigil2-e6m3.png) |
 | ![Master Levels](img/masterlevels-wad-1.png) | ![No Rest for the Living](img/doom2-wad-nrftl.png) |
 
 ### Installing Additional WADs
@@ -131,7 +135,7 @@ External USB keyboards work alongside the Pager's built-in buttons. **Plug in yo
 
 ### Pager Extras
 
-**Options → Pager extras** in the game's menu holds settings for playing with a D-pad and two buttons. Left, right or select changes one, and a line underneath says what it does. They are kept from one start to the next, in `extras.cfg` of the DOOM payload, which the deathmatch and WAD payloads use as well.
+**Options → Pager extras** in the game's menu holds settings for playing with a D-pad and two buttons. Left, right or select changes one, and a line underneath says what it does. They are kept from one start to the next, in `extras.cfg` of the DOOM payload, for every game it starts.
 
 | Setting | What it does | Starts as |
 |---------|--------------|-----------|
@@ -163,14 +167,14 @@ With music on, the sound stream stays open all the time: 6 % of the processor fo
 
 The engine starts with the display settings that looked best on the Pager. To change something, add an option to the `LOOK=` line of the payload's `payload.sh`, which is what the engine is started with.
 
-The payload asks for a picture that DOOM's own renderer cannot draw. DOOM draws into a picture of 256 palette colours, and a second pass turns that into the panel's 65,536. Here the view is drawn straight into the image the panel is sent (`-direct`), which is a fifth less work a frame, and since that image holds real colours the light can be done in them (`-truelight`): 64 light levels where DOOM has 32, each the colour itself and not the nearest of the palette's, with every other pixel rounded the other way so that the panel's 32 levels of red and blue do not show as steps. The stripes along walls and the lines across floors that DOOM's light tables leave are gone. On top of that, fireballs, plasma, puffs and explosions are see-through (`-translucent`) and the lit parts of wall textures stay bright in a dark room (`-brightmaps`). Take the options out of `LOOK=` for DOOM's own picture; the game itself is the same either way.
+The payload asks for a picture that DOOM's own renderer cannot draw. DOOM draws into a picture of 256 palette colours, and a second pass turns that into the panel's 65,536. Here the view is drawn straight into the image the panel is sent (`-direct`), which is 16 % less work a frame on the Pager, and since that image holds real colours the light can be done in them (`-truelight`): 64 light levels where DOOM has 32, each the colour itself and not the nearest of the palette's, with every other pixel rounded the other way so that the panel's 32 levels of red and blue do not show as steps. The stripes along walls and the lines across floors that DOOM's light tables leave are gone. On top of that, fireballs, plasma, puffs and explosions are see-through (`-translucent`) and the lit parts of wall textures stay bright in a dark room (`-brightmaps`). Take the options out of `LOOK=` for DOOM's own picture; the game itself is the same either way.
 
 | Option | What it does |
 |--------|--------------|
 | `-sbar hud\|stretch\|1x` | What the Status bar extra starts as, by name: the HUD (default), the status bar across the full width, or the status bar at one art pixel per panel pixel |
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
-| `-direct` | Draw the view of a level straight into the panel's image, 16 bits a pixel. The same picture as without, for a fifth less work |
+| `-direct` | Draw the view of a level straight into the panel's image, 16 bits a pixel. The same picture as without, for 16 % less work a frame |
 | `-truelight` | With `-direct`: light levels in the panel's colours, 64 of them, dithered. `-lightlevels 32` for DOOM's count, `-nolightdither` for no dither |
 | `-translucent` | With `-direct`: fireballs, plasma, smoke, teleport fog and explosions are see-through; the ones that glow are added to what is behind them |
 | `-brightmaps` | With `-direct`: what is lit by itself in a wall texture (a computer panel's lamps, an exit sign) is drawn at full brightness |
@@ -267,7 +271,7 @@ Capture a screenshot from your Pager's framebuffer and save it locally:
 
 - **CPU**: [MIPS 24KEc](https://en.wikipedia.org/wiki/MIPS_architecture#MIPS32/64_Release_2) @ 580MHz (soft-float, 8-stage pipeline)
 - **RAM**: 64MB DDR2
-- **Display**: 222×480 [RGB565](https://en.wikipedia.org/wiki/High_color) via SPI, mounted sideways. A full frame takes about 37 ms to send with firmware 2.1.0: about 25 frames a second
+- **Display**: 222×480 [RGB565](https://en.wikipedia.org/wiki/High_color) via SPI, mounted sideways. A full frame takes about 40 ms to send with firmware 2.1.0: 25 frames a second
 - **Sound**: a piezo buzzer on a PWM output, an ALSA PCM device since firmware 2.1.0
 - **Input**: GPIO buttons via `/dev/input/event0`
 
@@ -286,7 +290,8 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 ### Engine Modifications
 
 **Display Pipeline**
-- The game is rendered into a 480×222 buffer, the panel's own size, and rotated onto the 222×480 framebuffer (16-bit RGB565)
+- The game is drawn at 480×222, the panel's own size. A level's view goes straight into the image the panel is sent: 16-bit RGB565, already turned for the panel, which is mounted sideways (222×480). The title, the screens between levels, the automap and a view with the status bar are drawn into a buffer of palette entries, as DOOM does, and converted and turned on the way out
+- Light levels are worked out in the panel's colours, 64 of them, dithered; see-through sprites and brightmaps are drawn in the same pass
 - The 3D view fills the panel at a field of view of 117°; menus, the title and the screens between levels keep their shape between black bars
 - A thread sends each frame to the panel as soon as it is drawn, and only the rows in use
 - Motion is interpolated between game tics: the view, things, the weapon, doors and lifts (from Crispy Doom)
@@ -314,25 +319,36 @@ Measured with the camera at every thing of every map, looking eight ways (`-swee
 
 **Performance Optimizations**
 
-| Optimization | Status | Notes |
-|--------------|--------|-------|
-| **Link-Time Optimization (LTO)** | ON | Cross-module inlining, 10% smaller binary |
-| **GCC Auto-Prefetch** | ON | `-fprefetch-loop-arrays` adds ~140 prefetch instructions |
-| **GCC 13 IPA Optimizations** | ON | `-fipa-pta`, `-fmodulo-sched`, `-fsched-pressure`, `-fsplit-paths` |
-| **Precomputed Row Offsets** | ON | Eliminates multiply in inner render loop |
-| **RGB565 Palette Precomputation** | ON | 256-entry palette converted to RGB565 once at load |
-| **4-Pixel Loop Unrolling** | ON | Inner render loop processes 4 pixels per iteration |
-| **Cache-Aligned Tables** | ON | Lookup tables aligned to 32-byte cache lines |
-| **DSP Indexed Loads** | ON | ~1000 `lbux`/`lwx` instructions (`-march=24kec` auto-enables `-mdsp`) |
-| **mobj_t Cache Layout** | ON | Hot fields grouped in first 2 cache lines |
-| **Binary Stripping** | ON | A static binary of about 1 MB |
+| Optimization | Notes |
+|--------------|-------|
+| **Profile-guided build** | The engine plays the shareware demos and two maps under emulation, and is then built by what ran often: 3 % less work a frame on the Pager |
+| **The view drawn into the panel's image** | No second pass that converts and turns every pixel: 16 % less work a frame on the Pager |
+| **Light maps in the panel's colours** | A set for each of the game's palettes, made once: a pain or pickup flash is a change of pointer |
+| **DSP indexed loads** | `lbux`, `lwx` and `lhx` (`-march=24kec` brings the DSP extension); the blit and the 16-bit drawers ask for `lhx` by name |
+| **DSP multiply** | `FixedMul` through an accumulator (`mult`, `extr.w`): two instructions where it was six |
+| **Shared address bases** | `-fsection-anchors`: 3 % fewer instructions a frame, 12 KB less code |
+| **No division for hidden wall columns** | The step down a wall column is divided out only for columns that draw: about 850 of 1,486 divisions a frame are gone |
+| **Loops unrolled 16 times** | GCC's limit is 8; the hot loops are a few instructions long |
+| **Link-Time Optimization (LTO)** | Cross-module inlining |
+| **GCC Auto-Prefetch** | `-fprefetch-loop-arrays` |
+| **GCC 13 IPA Optimizations** | `-fipa-pta`, `-fmodulo-sched`, `-fsched-pressure`, `-fsplit-paths` |
+| **Precomputed Row Offsets** | No multiply in the inner render loops |
+| **Cache-Aligned Tables** | Lookup tables aligned to 32-byte cache lines |
+| **mobj_t Cache Layout** | Hot fields grouped in the first two cache lines |
+| **Static, stripped binary** | 938 KB |
+
+The changelog's [Performance](CHANGELOG.md#performance) section has what each of these measured, on the Pager and under emulation, and what was tried and left out.
 
 **Compiler Flags (MIPS 24KEc @ 580MHz, GCC 13.3)**
 ```
 -O3 -flto -march=24kec -mtune=24kec -mbranch-likely
 -ffast-math -funroll-loops -fomit-frame-pointer -finline-functions
--fprefetch-loop-arrays
--fipa-pta -fmodulo-sched -fsched-pressure -fsplit-paths
+--param max-unroll-times=16 --param max-unrolled-insns=400
+--param max-average-unrolled-insns=160
+-fsection-anchors -fprefetch-loop-arrays
+-fipa-pta -fmodulo-sched -fmodulo-sched-allow-regmoves
+-fsched-pressure -fsplit-paths
+-fprofile-use -fprofile-partial-training
 ```
 
 ### Payload Optimizations
