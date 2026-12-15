@@ -21,6 +21,8 @@ scp -r payloads/user/games/doom root@172.16.52.1:/root/payloads/user/games/
 
 Then find DOOM in: **Payloads → Games → DOOM**
 
+The shareware game is in it. For the full games and add-ons, copy your WADs into its `wads/` folder on the Pager: see [Installing Your WADs](#installing-your-wads).
+
 Sound and the fast display path need Pager firmware 2.1.0 or later. On older firmware the game runs without sound and at a lower frame rate.
 
 ## What You Get
@@ -51,7 +53,7 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 
 *The DOOM payload's list of games, on the Pager's screen; and the episode menu with SIGIL II picked from it.*
 
-**Bring your own WADs!** Only the shareware `doom1.wad` is included. Place your legally obtained WAD files in the `wads/` directory to play the full games. There is one DOOM payload: it shows a list of every game it finds, and deathmatch.
+**Bring your own WADs!** Only the shareware `doom1.wad` is included. To play the full games, copy your legally obtained WAD files into the payload's `wads/` folder on the Pager ([how](#installing-your-wads)). There is one DOOM payload: it shows a list of every game it finds there, and deathmatch.
 
 ### IWADs (Base Games)
 
@@ -83,27 +85,34 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 | ![SIGIL II: E6M2](img/sigil2-e6m2.png) | ![SIGIL II: E6M3](img/sigil2-e6m3.png) |
 | ![Master Levels](img/masterlevels-wad-1.png) | ![No Rest for the Living](img/doom2-wad-nrftl.png) |
 
-### Installing Additional WADs
+### Installing Your WADs
 
-1. Place your WAD files in the `wads/` directory
-2. Run the installer:
+Copy them into the `wads/` folder of the DOOM payload on the Pager. That is all there is to it: the payload looks into that folder every time it starts.
+
+```bash
+scp doom2.wad sunlust.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
+```
+
+The folder comes with the payload, with the shareware game (`doom1.wad`) in it. The Pager runs an SFTP server as well, so a graphical client can put the files there (host `172.16.52.1`, user `root`).
+
+With this repository cloned there is a script that does it for a whole folder: put the WADs into `wads/` here, and
 
 ```bash
 ./install-wads.sh list      # What is in wads/, and what becomes of each file
-./install-wads.sh deploy    # Copy them to the Pager via SSH
+./install-wads.sh deploy    # Copy them to the Pager: only what is not there yet, each copy checked
 ```
 
 `./build.sh deploy` does the second as well, after the payload.
 
-The WADs go into the `wads/` folder of the DOOM payload on the Pager (`/root/payloads/user/games/doom/wads/`), and the payload lists what it finds there when it starts:
+The payload lists what it finds in its `wads/` folder (`/root/payloads/user/games/doom/wads/`) when it starts:
 
 - the games of the tables above, by their names;
 - **any other WAD**: an IWAD as a game of its own, a PWAD on top of DOOM II if it has maps named `MAP01` and so on, otherwise on top of DOOM. One whose game is not there is listed all the same and says what it needs. It is listed under the name it gives itself (the `GAMECONF` lump of the 2024 release's WADs, which also says which game it is for), else under the name a well-known WAD of that file name goes by (`sunlust.wad` is Sunlust, `av.wad` Alien Vendetta, `freedoom2.wad` Freedoom: Phase 2; some ninety of them, in `payload.sh`), else under its file's name. A PWAD without any map is marked **(no maps)**: textures or sounds made for other WADs, which change nothing by themselves;
 - **Deathmatch (online)**.
 
-The list is in alphabetical order, with deathmatch after the WADs. A WAD copied into that folder by hand shows up just the same. Each game keeps its saved games in a folder of its own (`saves/` in the payload).
+The list is in alphabetical order, with deathmatch after the WADs. Each game keeps its saved games in a folder of its own (`saves/` in the payload).
 
-An install from before there was one payload had a payload for each WAD and one for deathmatch. `./install-wads.sh deploy` moves their WADs and saved games into the DOOM payload and removes them.
+An install from before there was one payload had a payload for each WAD and one for deathmatch. `./install-wads.sh deploy` moves their WADs and saved games into the DOOM payload and removes them. The shareware WAD used to be beside the engine: the payload finds it there too, and a deploy moves it into `wads/`.
 
 ### WAD Compatibility Notes
 
@@ -195,7 +204,7 @@ Connect to our public DOOM servers for multiplayer deathmatch!
 
 | | |
 |:---:|:---:|
-| ![Deathmatch Options](img/pager-deathmatch-options.png) | ![Server Browser](img/pager-lobby-browser.png) |
+| ![How to find a match](img/deathmatch-list.png) | ![Server Browser](img/pager-lobby-browser.png) |
 | ![Lobby](img/pager-lobby.png) | ![Deathmatch Gameplay](img/deathmatch-1.png) |
 
 Start the **DOOM** payload (Payloads → Games) and pick **Deathmatch (online)** from its list.
@@ -253,7 +262,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 185 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 405, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 187 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 407, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 GitHub Actions runs the quick set, and again under the address sanitizer, on every push to a branch other than `main` and every pull request (`.github/workflows/tests.yml`). `main` on GitHub takes only commits that have passed it: push with `tools/push-main.sh`, which sends the commit to the branch `ci-staging`, waits for the tests and then pushes it to `main`. A plain `git push` of an untested commit is refused. It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. It builds that commit the way `./build.sh build` does, which gives the same binary byte for byte, and warns when the packaged engine is another one. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
 
@@ -366,7 +375,7 @@ However a payload ends, also when it is stopped from the web interface, the Page
 ├── install-wads.sh       # WAD installer tool
 ├── screenshot.sh         # Pager screenshot utility
 ├── CHANGELOG.md          # What changed in each release
-├── wads/                 # Place your WAD files here
+├── wads/                 # Your WADs, for install-wads.sh and the tests
 ├── img/                  # Screenshots
 ├── tests/                # Regression suite (tests/run)
 ├── tools/                # Build and emulation wrappers, sound and display test tools
@@ -378,8 +387,8 @@ However a payload ends, also when it is stopped from the web interface, the Page
 │   └── pager/            #   the engine built for the Pager
 └── payloads/             # The Pager payload
     └── user/games/
-        └── doom/              # payload.sh, the engine, the shareware WAD
-                               # (on the Pager also wads/ and saves/)
+        └── doom/              # payload.sh, the engine, and wads/ with the
+                               # shareware WAD (on the Pager also saves/)
 ```
 
 ## Future Ideas

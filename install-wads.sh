@@ -7,6 +7,12 @@
 # game's name if it is one everybody knows and under the file's name if it
 # is not. A WAD nobody has heard of is copied like any other.
 #
+# Nobody needs this script for that: a WAD copied into that folder by hand
+# is installed just as well,
+#   scp sunlust.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
+# What the script adds: all of wads/ in one go, only what is not there yet,
+# each copy checked, and an older install folded in.
+#
 # Usage:
 #   ./install-wads.sh list             what is in wads/, and what becomes of each
 #   ./install-wads.sh deploy           copy them to the Pager: only what is not
@@ -193,6 +199,17 @@ wad doom-sigil2/sigil2.wad sigil2.wad
 wad doom2-nerve/nerve.wad nerve.wad
 wad doom2-master/masterlevels.wad masterlevels.wad
 
+# The shareware game, which earlier releases kept beside the engine, with a
+# payload that looks into wads/ first: moved there where wads/ has none,
+# and gone from beside the engine when wads/ has the same file
+if [ -f $D/doom1.wad ] && [ ! -L $D/doom1.wad ] && grep -q 'PAYLOAD_DIR"/wads/' $D/payload.sh; then
+    if [ ! -e $D/wads/doom1.wad ]; then
+        mv $D/doom1.wad $D/wads/doom1.wad && echo "    doom1.wad: moved into wads/"
+    elif cmp -s $D/doom1.wad $D/wads/doom1.wad; then
+        rm -f /root/payloads/user/games/doom/doom1.wad && echo "    doom1.wad: wads/ has it, the second copy beside the engine is gone"
+    fi
+fi
+
 # the games saved there, into that game's folder under saves/
 saves() {
     [ -d "$G/$1" ] || return 0
@@ -275,5 +292,5 @@ case "${1:-}" in
     deploy)    cmd_deploy ;;
     identify)  shift; cmd_identify "$@" ;;
     install)   echo "There is nothing to make any more: ./install-wads.sh deploy copies the WADs to the Pager." ;;
-    *)         sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *)         sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

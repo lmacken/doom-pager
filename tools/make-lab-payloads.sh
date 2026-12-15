@@ -88,7 +88,7 @@ echo "$VARIANTS" | while IFS='|' read -r n bin flags name desc look; do
 BIN_DIR="/root/payloads/user/games/doom-lab-1"
 cd "\$BIN_DIR" || { LOG red "ERROR: \$BIN_DIR not found"; exit 1; }
 [ -x ./$bin ] || { LOG red "ERROR: $bin not found"; exit 1; }
-WAD_FILE=\$(ls "\$BIN_DIR"/*.wad /root/payloads/user/games/doom/*.wad 2>/dev/null | head -1)
+WAD_FILE=\$(ls "\$BIN_DIR"/*.wad /root/payloads/user/games/doom/wads/doom1.wad /root/payloads/user/games/doom/*.wad 2>/dev/null | head -1)
 [ -z "\$WAD_FILE" ] && { LOG red "ERROR: No .wad file found"; exit 1; }
 
 LOG "DOOM Lab $n: $name"

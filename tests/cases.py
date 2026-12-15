@@ -623,7 +623,9 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
     WADs on the Pager, (path from the folder the payloads are in, IWAD or
     PWAD, the names of its lumps[, a text inside: its GAMECONF, if it has that lump]). pick: what the list of games is answered with (as
     it comes up, if nothing is said); cancel: it is backed out of. last:
-    the game that was played last.
+    the game that was played last. wad: where the shareware WAD is: True,
+    in the payload's wads/ folder, as it comes; "beside", next to the
+    engine, where earlier releases had it; "both"; False, nowhere.
     """
     def setup(out):
         def tool(path, body=""):
@@ -649,7 +651,10 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
         if engine:
             tool(out / "home/doomgeneric", ("kill -TERM $PPID\nsleep 0.3\n" if stopped else "")
                  + f"echo 'the last line of the game log'\nexit {game}\n")
-        if wad:
+        if wad in (True, "both"):
+            (out / "home/wads").mkdir()
+            (out / "home/wads/doom1.wad").write_bytes(b"IWAD")
+        if wad in ("beside", "both"):
             (out / "home/doom1.wad").write_bytes(b"IWAD")
         for path, kind, lumps, *rest in files:
             text = rest[0] if rest else ""
@@ -713,7 +718,7 @@ def payload_case(name, doc, payload="doom", expect=(), any_order=(), engine=None
 LOOK_ARGS = "-direct -truelight -translucent -brightmaps"
 BEFORE = ("LIST_PICKER DOOM DOOM (Shareware) " + DEATHMATCH + " DOOM (Shareware)", "LOG DOOM (Shareware)",
           "WAIT_FOR_INPUT")
-SHAREWARE_GAME = "-iwad {out}/home/doom1.wad -features {out}/home/extras.cfg " + LOOK_ARGS
+SHAREWARE_GAME = "-iwad {out}/home/wads/doom1.wad -features {out}/home/extras.cfg " + LOOK_ARGS
 payload_case("payload-ui", "firmware with UI_TAKEOVER: the screen is borrowed, the Pager's program stays",
              expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
                               "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
@@ -748,7 +753,17 @@ payload_case("payload-old", "firmware before 1.0.8: no list, the game played las
              any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
                         "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"), engine=SHAREWARE_GAME)
 payload_case("payload-no-wad", "no WAD: an error on the Pager's screen, and nothing is taken from the Pager",
-             wad=False, expect=("LOG red ERROR: No .wad file found", "ERROR_DIALOG DOOM: No .wad file found"))
+             wad=False, expect=("LOG red ERROR: No WAD in", "ERROR_DIALOG DOOM: No WAD in"))
+# (the shareware WAD came beside the engine in earlier releases, and an
+# install that was copied over has it there still)
+SHAREWARE_RUN = dict(expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
+                                      "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
+                     any_order=("bluetoothd start", "LOG DOOM exited."))
+payload_case("payload-wad-beside", "the shareware WAD beside the engine, where earlier releases had it, is found there",
+             wad="beside", engine="-iwad {out}/home/doom1.wad -features {out}/home/extras.cfg " + LOOK_ARGS,
+             **SHAREWARE_RUN)
+payload_case("payload-wad-twice", "... and with the one in wads/ there as well, the game is in the list once and wads/ is played",
+             wad="both", engine=SHAREWARE_GAME, **SHAREWARE_RUN)
 payload_case("payload-cancel", "the list of games is backed out of: nothing is started, nothing is taken",
              cancel=True, expect=(BEFORE[0],))
 
@@ -810,7 +825,7 @@ payload_case("payload-any-wad-doom", "... with maps for DOOM and no doom.wad her
              files=UNKNOWN, pick="e1remix",
              expect=(LIST_UNKNOWN, "LOG e1remix", "WAIT_FOR_INPUT") + AFTER_UI,
              any_order=("bluetoothd start", "LOG DOOM exited."),
-             engine="-iwad {out}/home/doom1.wad -file {out}/home/wads/e1remix.wad -savedir {out}/home/saves/e1remix -features")
+             engine="-iwad {out}/home/wads/doom1.wad -file {out}/home/wads/e1remix.wad -savedir {out}/home/saves/e1remix -features")
 payload_case("payload-any-iwad", "... a game of its own",
              files=UNKNOWN, pick="owngame",
              expect=(LIST_UNKNOWN, "LOG owngame", "WAIT_FOR_INPUT") + AFTER_UI,
@@ -855,7 +870,7 @@ payload_case("payload-deathmatch", "deathmatch, from the same list: who, how to 
              expect=(BEFORE[0], "TEXT_PICKER Player Name Pager",
                      "LIST_PICKER Deathmatch Find a match Browse servers Direct connect Find a match") + AFTER_UI,
              any_order=("bluetoothd start", "LOG DOOM exited."),
-             engine="-iwad {out}/home/doom1.wad -name Pager -warp 1 1 -altdeath -skill 3 -nomonsters "
+             engine="-iwad {out}/home/wads/doom1.wad -name Pager -warp 1 1 -altdeath -skill 3 -nomonsters "
                     "-features {out}/home/extras.cfg -timer 10 -automatch " + LOOK_ARGS)
 
 

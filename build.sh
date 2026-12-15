@@ -156,14 +156,14 @@ make_engine() {
 # (payload.sh is kept by hand, there: nothing generates it.)
 package() {
     local dir="$GAMES/doom"
-    [ -f "$dir/doom1.wad" ] || die "$dir/doom1.wad is missing"
+    [ -f "$dir/wads/doom1.wad" ] || die "$dir/wads/doom1.wad is missing"
     [ -f "$dir/payload.sh" ] || die "$dir/payload.sh is missing"
     if ! cmp -s "$BINARY" "$dir/doomgeneric"; then
         cp "$BINARY" "$dir/doomgeneric.new"
         mv "$dir/doomgeneric.new" "$dir/doomgeneric"
     fi
     chmod 755 "$dir/doomgeneric" "$dir/payload.sh"
-    (cd "$dir" && sha256sum doomgeneric doom1.wad payload.sh > SHA256SUMS)
+    (cd "$dir" && sha256sum doomgeneric wads/doom1.wad payload.sh > SHA256SUMS)
 
     git -C "$ENGINE" rev-parse HEAD > "$PIN"
     say "Packaged: payloads/user/games/doom/doomgeneric ($(describe "$dir/doomgeneric"))"
@@ -276,9 +276,14 @@ cmd_deploy() {
     pager_ready
 
     say "Deploying to $PAGER"
-    $PAGER_SSH -n "$PAGER" "mkdir -p $DEST/doom" || die "cannot make $DEST/doom on the Pager"
-    local listing new old f
+    $PAGER_SSH -n "$PAGER" "mkdir -p $DEST/doom/wads" || die "cannot make $DEST/doom/wads on the Pager"
+    # The shareware game is in wads/ with every other WAD. Earlier releases
+    # had it beside the engine: moved, where wads/ has none yet.
+    $PAGER_SSH -n "$PAGER" "cd $DEST/doom && if [ -f doom1.wad ] && [ ! -L doom1.wad ] && [ ! -e wads/doom1.wad ]; then mv doom1.wad wads/doom1.wad && echo '    doom1.wad: moved into wads/'; fi" \
+        || die "could not move doom1.wad into $DEST/doom/wads on the Pager"
+    local listing wadlisting new old f
     listing=$(pager_listing "$PAGER" "$DEST/doom") || die "cannot read $DEST/doom on the Pager"
+    wadlisting=$(pager_listing "$PAGER" "$DEST/doom/wads") || die "cannot read $DEST/doom/wads on the Pager"
 
     echo "  doom"
     new=$(sha256sum "$dir/doomgeneric" | cut -d' ' -f1)
@@ -289,7 +294,7 @@ cmd_deploy() {
         echo "    the engine that was there is kept as doomgeneric.prev (./build.sh rollback)"
     fi
     put "$dir/doomgeneric" "$DEST/doom" "$listing" 755
-    put "$dir/doom1.wad" "$DEST/doom" "$listing" 644
+    put "$dir/wads/doom1.wad" "$DEST/doom/wads" "$wadlisting" 644
     put "$dir/payload.sh" "$DEST/doom" "$listing" 755
     put "$dir/SHA256SUMS" "$DEST/doom" "$listing" 644
     $PAGER_SSH -n "$PAGER" "cd $DEST/doom && sha256sum -c SHA256SUMS >/dev/null" \

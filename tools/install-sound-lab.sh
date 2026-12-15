@@ -62,7 +62,7 @@ for d in $dirs; do
 done
 
 # a WAD, only if the device has none where the payloads look
-if [ "$($SSH "$HOST" "ls $G/doom-sound-lab/*.wad $G/doom/*.wad $G/doom-lab-1/*.wad 2>/dev/null | wc -l")" = 0 ]; then
+if [ "$($SSH "$HOST" "ls $G/doom-sound-lab/*.wad $G/doom/wads/doom1.wad $G/doom/*.wad $G/doom-lab-1/*.wad 2>/dev/null | wc -l")" = 0 ]; then
     echo "No WAD on the Pager; copying doom1.wad"
     $PAGER_SCP "$R/doom1.wad" "$HOST:$G/doom-sound-lab/doom1.wad"
 fi

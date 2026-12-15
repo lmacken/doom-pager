@@ -101,7 +101,7 @@ DIR="/root/payloads/user/games/doom-sound-lab"
 cd "$DIR" || { LOG red "ERROR: $DIR not found"; exit 1; }
 [ -x ./sndlab ] || { LOG red "ERROR: sndlab not found"; exit 1; }
 [ -e /dev/snd/pcmC0D0p ] || { LOG red "No sound card (needs firmware 2.1.0)"; exit 1; }
-WAD=$(ls "$DIR"/*.wad /root/payloads/user/games/doom/*.wad /root/payloads/user/games/doom-lab-1/*.wad 2>/dev/null | head -1)
+WAD=$(ls "$DIR"/*.wad /root/payloads/user/games/doom/wads/doom1.wad /root/payloads/user/games/doom/*.wad /root/payloads/user/games/doom-lab-1/*.wad 2>/dev/null | head -1)
 [ -z "$WAD" ] && { LOG red "ERROR: No .wad file found"; exit 1; }
 
 RESULTS="$DIR/results.txt"
@@ -361,7 +361,7 @@ esac"
 BIN_DIR="/root/payloads/user/games/doom-sound-lab"
 cd "\$BIN_DIR" || { LOG red "ERROR: \$BIN_DIR not found"; exit 1; }
 [ -x ./doom-snd ] || { LOG red "ERROR: doom-snd not found"; exit 1; }
-WAD_FILE=\$(ls "\$BIN_DIR"/*.wad /root/payloads/user/games/doom/*.wad /root/payloads/user/games/doom-lab-1/*.wad 2>/dev/null | head -1)
+WAD_FILE=\$(ls "\$BIN_DIR"/*.wad /root/payloads/user/games/doom/wads/doom1.wad /root/payloads/user/games/doom/*.wad /root/payloads/user/games/doom-lab-1/*.wad 2>/dev/null | head -1)
 [ -z "\$WAD_FILE" ] && { LOG red "ERROR: No .wad file found"; exit 1; }
 $setflags
 

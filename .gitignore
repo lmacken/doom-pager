@@ -42,6 +42,9 @@ wads/*.wad
 wads/*.WAD
 payloads/user/games/*/*.wad
 payloads/user/games/*/*.WAD
+# (the payload's own wads/ folder ships the shareware game and nothing else)
+payloads/user/games/doom/wads/*
+!payloads/user/games/doom/wads/doom1.wad
 wads.old/
 
 # Research clones

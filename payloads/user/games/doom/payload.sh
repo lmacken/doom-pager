@@ -5,11 +5,12 @@
 # Version: 7.0
 # Category: Games
 
-# One payload for all of it. Every WAD in its wads/ folder is a game
-# (install-wads.sh puts them there; a WAD copied there by hand counts just
-# as well, whether anybody has heard of it or not). It asks which one to
-# play (LIST_PICKER, firmware 1.0.8 and later; without it, the game played
-# last), and starts the engine on that one.
+# One payload for all of it. Every WAD in its wads/ folder is a game: the
+# shareware one that comes in it, and any WAD copied there, whether
+# anybody has heard of it or not:
+#   scp sunlust.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
+# It asks which one to play (LIST_PICKER, firmware 1.0.8 and later; without
+# it, the game played last), and starts the engine on that one.
 #
 # Where this payload lives: the firmware says (1.0.9 and later), and it is
 # installed here
@@ -50,9 +51,11 @@ chmod +x "$ENGINE"
 
 # ---- the games that are here ---------------------------------------------
 
-# The WADs: the shareware one beside the engine, and whatever is in wads/
+# The WADs: whatever is in wads/, and then any WAD beside the engine, where
+# earlier releases kept the shareware one. (Of two files that are the
+# same game, the first counts: the one in wads/.)
 WADS=()
-for W in "$PAYLOAD_DIR"/*.[wW][aA][dD] "$PAYLOAD_DIR"/wads/*.[wW][aA][dD] "$PAYLOAD_DIR"/WADS/*.[wW][aA][dD]; do
+for W in "$PAYLOAD_DIR"/wads/*.[wW][aA][dD] "$PAYLOAD_DIR"/WADS/*.[wW][aA][dD] "$PAYLOAD_DIR"/*.[wW][aA][dD]; do
     [ -f "$W" ] && WADS+=("$W")
 done
 
@@ -285,7 +288,7 @@ for W in "${WADS[@]}"; do
     fi
 done
 
-[ ${#LABELS[@]} -gt 0 ] || fail "No .wad file found"
+[ ${#LABELS[@]} -gt 0 ] || fail "No WAD in $PAYLOAD_DIR/wads"
 
 # The list in the order of the alphabet, whatever the case of a name.
 # (Sorted as bytes, so that it is the same list on the Pager as anywhere
