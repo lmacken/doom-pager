@@ -48,7 +48,7 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 |:---:|:---:|
 | ![Pager Menu](img/menu-1.png) | ![Games Menu](img/menu-2.png) |
 
-**Bring your own WADs!** Only the shareware `doom1.wad` is included. Place your legally obtained WAD files in the `wads/` directory to play the full games.
+**Bring your own WADs!** Only the shareware `doom1.wad` is included. Place your legally obtained WAD files in the `wads/` directory to play the full games. There is one DOOM payload: it shows a list of every game it finds, and deathmatch.
 
 ### IWADs (Base Games)
 
@@ -71,7 +71,7 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 |--------|----------|----------|--------|
 | [No Rest for the Living](https://doomwiki.org/wiki/No_Rest_for_the_Living) | `nerve.wad` | `doom2.wad` | ✅ Works (a game of its own) |
 | [Master Levels](https://doomwiki.org/wiki/Master_Levels_for_Doom_II) | `masterlevels.wad` | `doom2.wad` | ✅ Works (a game of its own) |
-| [SIGIL](https://doomwiki.org/wiki/SIGIL) | `sigil.wad` | `doom.wad` | ✅ Works (Episode 5; `SIGIL_COMPAT`: Episode 3) |
+| [SIGIL](https://doomwiki.org/wiki/SIGIL) | `sigil.wad` | `doom.wad` | ✅ Works (Episode 5) |
 | [SIGIL II](https://doomwiki.org/wiki/SIGIL_II) | `sigil2.wad` | `doom.wad` | ✅ Works (Episode 6) |
 
 | | |
@@ -85,12 +85,21 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 2. Run the installer:
 
 ```bash
-./install-wads.sh list      # Show available configurations
-./install-wads.sh install   # Create payload directories
-./install-wads.sh deploy    # Deploy to Pager via SSH
+./install-wads.sh list      # What is in wads/, and what becomes of each file
+./install-wads.sh deploy    # Copy them to the Pager via SSH
 ```
 
-`./build.sh deploy` runs the last two as well, after the base payloads.
+`./build.sh deploy` does the second as well, after the payload.
+
+The WADs go into the `wads/` folder of the DOOM payload on the Pager (`/root/payloads/user/games/doom/wads/`), and the payload lists what it finds there when it starts:
+
+- the games of the tables above, by their names;
+- **any other WAD**, under its file's name: an IWAD as a game of its own, a PWAD on top of DOOM II if it has maps named `MAP01` and so on, otherwise on top of DOOM. One whose game is not there is listed all the same and says what it needs;
+- **Deathmatch (online)**.
+
+The list opens on the game played last. A WAD copied into that folder by hand shows up just the same. Each game keeps its saved games in a folder of its own (`saves/` in the payload).
+
+An install from before there was one payload had a payload for each WAD and one for deathmatch. `./install-wads.sh deploy` moves their WADs and saved games into the DOOM payload and removes them.
 
 ### WAD Compatibility Notes
 
@@ -98,10 +107,8 @@ Sound and the fast display path need Pager firmware 2.1.0 or later. On older fir
 - **DEHACKED patches are read.** A WAD can bring a [DEHACKED](https://doomwiki.org/wiki/DeHackEd) patch as a lump, which changes the game's own tables: a monster's hit points, the frames of its animation, weapons, par times, texts. The reader is [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom)'s, which this engine comes from, with what [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) adds for patches in Boom's form (`[PARS]`, `[CODEPTR]`, flags by name, no header line). `-nodehlump` leaves the lumps unread, `-deh FILE` reads a patch from a file.
 - **What other WADs need.** Maps have to be in DOOM's original format. WADs made for Boom, MBF or MBF21 are not supported, and the engine does not warn of them. A patch that goes beyond DOOM's own tables (DEHEXTRA, MBF, MBF21, DSDHacked) is read as far as it stays within them, with a warning for the rest.
 - **SIGIL** and **SIGIL II** are Episodes 5 and 6, with an entry of their own in the episode menu and their level names, intermission picture, music, secret level, closing text and credits. SIGIL II is loaded with `-merge`: it adds a floor texture and wall patches that `-file` does not find. Their sky is the 128-row picture that both WADs bring, not the taller one made for engines in which the player can look up.
-- **Either SIGIL with an older engine.** The WAD payloads run the engine of the base DOOM payload and look at it when they start. One from before Episodes 5 and 6 gets a file that takes the place of another episode: for SIGIL the `SIGIL_COMPAT` file of the same download (Episode 3; put it into `wads/` beside the regular one), for SIGIL II a copy that `install-wads.sh` converts (Episode 1). A game saved in one form is not a game of the other, so each has its own directory in the payload. `./install-wads.sh deploy` says which form the engine on the Pager will play.
 - **No Rest for the Living** takes the place of the first nine maps of DOOM II and is a game of its own: its level names, par times, music and skies, the secret exit of map 4 to map 9 and from there to map 5, and after map 8 its closing text and the cast.
 - The **Master Levels** (the 21 maps in one file of the 2024 release) are a game of their own as well: their order, with the secret level Bad Dream behind map 18, their names, skies and music, and their own ending after map 20. No par times are shown: the WAD gives none.
-- With an engine from before this release, No Rest for the Living and the Master Levels play as maps of DOOM II, with its names and its rules between maps.
 
 ## Controls
 
@@ -154,13 +161,20 @@ With music on, the sound stream stays open all the time: 6 % of the processor fo
 
 ## Display and Sound
 
-The engine starts with the display settings that looked best on the Pager. To change something, add an option to the line of a payload's `payload.sh` that starts `./doomgeneric`.
+The engine starts with the display settings that looked best on the Pager. To change something, add an option to the `LOOK=` line of the payload's `payload.sh`, which is what the engine is started with.
+
+The payload asks for a picture that DOOM's own renderer cannot draw. DOOM draws into a picture of 256 palette colours, and a second pass turns that into the panel's 65,536. Here the view is drawn straight into the image the panel is sent (`-direct`), which is a fifth less work a frame, and since that image holds real colours the light can be done in them (`-truelight`): 64 light levels where DOOM has 32, each the colour itself and not the nearest of the palette's, with every other pixel rounded the other way so that the panel's 32 levels of red and blue do not show as steps. The stripes along walls and the lines across floors that DOOM's light tables leave are gone. On top of that, fireballs, plasma, puffs and explosions are see-through (`-translucent`) and the lit parts of wall textures stay bright in a dark room (`-brightmaps`). Take the options out of `LOOK=` for DOOM's own picture; the game itself is the same either way.
 
 | Option | What it does |
 |--------|--------------|
 | `-sbar hud\|stretch\|1x` | What the Status bar extra starts as, by name: the HUD (default), the status bar across the full width, or the status bar at one art pixel per panel pixel |
 | `-sky linear\|cyl\|vanilla` | How the sky is drawn in the wide view. `linear` (default) keeps its shape, `vanilla` is DOOM's own, which stretches towards the edges |
 | `-fov <60..125>` | The field of view in degrees (default 117) |
+| `-direct` | Draw the view of a level straight into the panel's image, 16 bits a pixel. The same picture as without, for a fifth less work |
+| `-truelight` | With `-direct`: light levels in the panel's colours, 64 of them, dithered. `-lightlevels 32` for DOOM's count, `-nolightdither` for no dither |
+| `-translucent` | With `-direct`: fireballs, plasma, smoke, teleport fog and explosions are see-through; the ones that glow are added to what is behind them |
+| `-brightmaps` | With `-direct`: what is lit by itself in a wall texture (a computer panel's lamps, an exit sign) is drawn at full brightness |
+| `-saturation <percent>`, `-panelgamma <percent>` | Colour tuning for the panel, on everything shown; 100 leaves it as it is |
 | `-nointerp` | No motion between game tics |
 | `-music <0..3>` | The music setup a first start begins with: 0 none, 1 OPL (default), 2 Pulse, 3 Pulse+Drums |
 | `-nomusic` | No music at all: the Music setting of the Pager extras then does nothing |
@@ -180,12 +194,12 @@ Connect to our public DOOM servers for multiplayer deathmatch!
 | ![Deathmatch Options](img/pager-deathmatch-options.png) | ![Server Browser](img/pager-lobby-browser.png) |
 | ![Lobby](img/pager-lobby.png) | ![Deathmatch Gameplay](img/deathmatch-1.png) |
 
-Run the **DOOM Deathmatch** payload from: Payloads → Games
+Start the **DOOM** payload (Payloads → Games) and pick **Deathmatch (online)** from its list.
 
 **Connection Modes:**
-- **Auto** - Instant matchmaking to best available server
-- **Browse** - Manual server selection with real-time status
-- **Direct** - Connect to specific IP:port
+- **Find a match** - Instant matchmaking to best available server
+- **Browse servers** - Manual server selection with real-time status
+- **Direct connect** - Connect to specific IP:port
 
 Desktop players can join with [Chocolate Doom](https://www.chocolate-doom.org/):
 ```bash
@@ -220,7 +234,7 @@ The engine's source is built as it is. Nothing resets it, so you can work in `bu
 
 The build is profile-guided: the engine is first built with counters in it and plays the shareware demos under emulation, and the compiler then arranges the real build by what ran often (`tools/pgo-profile.sh`). Measured on the Pager, that is 3 % less work per frame; the picture is the same, frame for frame. A profile takes a few minutes and is made again only when the engine's sources change. `./build.sh build PGO=0` builds without one, which is quicker while working on the engine, and so does a host with no emulator (it says so). What is packaged for a release should be a profiled build: it is the one the tests and CI build, and CI reports when the packaged binary is not the one it built.
 
-A deploy copies only the files that differ and compares each copy with the original. It refuses while DOOM is running on the Pager, and keeps the engine it replaces as `doomgeneric.prev`. After the base payloads it installs and deploys the WAD payloads for what is in `wads/`. `PAGER=root@host` names another Pager.
+A deploy copies only the files that differ and compares each copy with the original. It refuses while DOOM is running on the Pager, and keeps the engine it replaces as `doomgeneric.prev`. After the payload it copies the WADs of `wads/` into the payload's `wads/` folder on the Pager. `PAGER=root@host` names another Pager.
 
 ### Requirements
 
@@ -235,7 +249,7 @@ sudo apt install curl git zstd make qemu-user-static
 
 ### Tests
 
-`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 148 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 368, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
+`./build.sh test` runs `tests/run`: the engine is built with a test backend in place of the Pager's display and played under emulation (qemu-user). The quick set is 180 cases and takes half a minute once built: demos, every display option, scripted play, saving, the menus, the sound module, and the payload scripts against stand-ins for the Pager's commands. `--full` makes it 400, with every map of the eight WAD sets and the add-ons from map to map. Each case is compared with recorded checksums and pictures, and a frame that costs 2 % more instructions fails. The engine under test is built with the same profile as `./build.sh build` uses (`./build.sh test PGO=0` tests a plain build). The tests need `podman`, `python3` and `tools/setup.sh` once; [tests/README.md](tests/README.md) has the rest.
 
 GitHub Actions runs the quick set, and again under the address sanitizer, on every push to a branch other than `main` and every pull request (`.github/workflows/tests.yml`). `main` on GitHub takes only commits that have passed it: push with `tools/push-main.sh`, which sends the commit to the branch `ci-staging`, waits for the tests and then pushes it to `main`. A plain `git push` of an untested commit is refused. It tests the engine commit that `engine.rev` names; `./build.sh build` writes that file, so it goes into the commit with the payloads. It builds that commit the way `./build.sh build` does, which gives the same binary byte for byte, and warns when the packaged engine is another one. Push the engine's branch first: CI can only check out a commit GitHub has. The commercial WADs are never uploaded, so their cases are skipped there and stay a run at home (`./build.sh test --full`). `tools/ci-status.sh` shows, with `gh`, whether the pinned engine is on GitHub and how the last runs went.
 
@@ -327,7 +341,7 @@ A payload borrows the screen and the buttons from the Pager's own program for th
 
 On firmware without those commands, or if the Pager refuses, the payload stops the Pager's program for the game and starts it again afterwards, as earlier releases always did.
 
-However a payload ends, also when it is stopped from the web interface, the Pager gets its screen and services back, the vibration motor is off and the D-pad lights are as they were. The lines that do this are the same in every payload (`pager_payload_takeover` in `tools/pager-lib.sh`), and the test suite runs the payloads against stand-ins for the Pager's commands on firmware old and new.
+However a payload ends, also when it is stopped from the web interface, the Pager gets its screen and services back, the vibration motor is off and the D-pad lights are as they were. The lines that do this come from one place (`pager_payload_takeover` in `tools/pager-lib.sh`), and the test suite runs the payloads against stand-ins for the Pager's commands on firmware old and new.
 
 ## Files
 
@@ -346,14 +360,10 @@ However a payload ends, also when it is stopped from the web interface, the Page
 │   ├── doomgeneric/      #   the engine fork (github.com/lmacken/doomgeneric-pager)
 │   ├── openwrt-sdk/      #   the compiler
 │   └── pager/            #   the engine built for the Pager
-└── payloads/             # Pager payload directories
+└── payloads/             # The Pager payload
     └── user/games/
-        ├── doom/              # Base DOOM (shareware) and the engine
-        ├── doom-deathmatch/   # Multiplayer
-        ├── doom2/             # DOOM II
-        ├── doom-sigil/        # SIGIL
-        ├── doom-sigil2/       # SIGIL II
-        └── ...
+        └── doom/              # payload.sh, the engine, the shareware WAD
+                               # (on the Pager also wads/ and saves/)
 ```
 
 ## Future Ideas

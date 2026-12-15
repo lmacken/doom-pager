@@ -8,6 +8,11 @@ The game at the panel's own resolution, with sound, a HUD, a page of extras for 
 
 ### Display
 
+- **The view is drawn straight into the panel's image.** DOOM draws 256 palette colours into a buffer, and a second pass turned every pixel into the panel's 16-bit colour and a quarter turn round. A level's view is now drawn in the panel's colours and orientation to begin with (`-direct`, which the payload passes). The same picture, pixel for pixel but for a few pixels of a spectre; a fifth less work a frame on the Pager (7.96 ms against 9.66 ms), 131 frames a second uncapped where it was 94.
+- **Light in real colours.** With the picture made of colours, the light levels are worked out in them (`-truelight`): 64 where DOOM has 32, each the colour itself at that level and not the nearest of the palette's 256, dithered against the panel's 32 levels of red and blue. The stripes along walls and the lines across floors are gone, and colours keep their hue as they darken.
+- **See-through fireballs and bright lamps.** Fireballs, plasma, puffs, teleport fog and explosions are drawn see-through, the glowing ones added to what is behind them (`-translucent`; the things and the rule are Crispy Doom's). The lit parts of 91 wall textures stay bright in a dark room (`-brightmaps`; the tables are Crispy Doom's).
+- `-saturation` and `-panelgamma` tune every colour shown, for a panel that wants it.
+
 - **Native resolution.** The game is drawn at the panel's 480×222. Until now it was drawn at 320×200 and stretched over the panel, which made its columns alternately one and two pixels wide. The menus, the title and the screens between levels keep their shape between black bars. `HIRES=0` on the make line builds the 320×200 engine.
 - **A field of view of 117°** at native resolution, the angle at which proportions are DOOM's own on the panel's square pixels. `-fov <60..125>` changes it. Earlier releases ran at 90°: the Makefile's `-DFIELDOFVIEW` never took effect.
 - **About 25 frames a second on the panel, each one whole**, with Pager firmware 2.1.0. A thread sends each frame to the panel as soon as it is drawn. Before, the display driver sent one on a timer of its own, every 57 ms or so: about 15 a second, with tearing. Older firmware is recognised at the start and keeps the old path; `-present sync|async` decides by hand.
@@ -55,16 +60,15 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 
 ### Payloads
 
-- **The screen is borrowed, not taken.** On firmware 1.1.2 and later the payloads ask the Pager for its screen and buttons (`UI_TAKEOVER`) and give them back after the game (`UI_RELEASE`), and the Pager's own program keeps running. Nothing has to start again when the game ends, the payload's log says how it ended (with the game's last words in a dialog if it stopped with an error), and the web interface stays up. Before, the payloads stopped that program and started it again; they still do on older firmware, or when the Pager refuses.
-- **Whatever happens, the Pager comes back.** Also when a payload is stopped while the game runs, the screen and the services are given back, the motor is off and the D-pad lights are as they were. A missing WAD or engine is an error dialog.
+- **One payload.** DOOM, the full games, the add-ons and deathmatch were a payload each. Now there is one: it looks into its `wads/` folder, shows a list of what it finds (`LIST_PICKER`, firmware 1.0.8 and later), opens it on the game played last, and starts that one. The games everybody knows are listed by name; any other WAD is listed under its file's name, an IWAD as a game of its own and a PWAD on top of the game its maps are for. Deathmatch is an entry of the same list. Each game keeps its saves in a folder of its own.
+- **The screen is borrowed, not taken.** On firmware 1.1.2 and later the payload asks the Pager for its screen and buttons (`UI_TAKEOVER`) and gives them back after the game (`UI_RELEASE`), and the Pager's own program keeps running: nothing has to start again afterwards, and a game that stops with an error is a dialog on the Pager with its last words. On older firmware, or when the Pager refuses, its program is stopped for the game as before. While the game has the screen, the payload puts the backlight back should the Pager's idle timer change it.
+- **Whatever happens, the Pager comes back.** Also when the payload is stopped while the game runs, the screen and the services are given back, the motor is off and the D-pad lights are as they were.
 
 ### install-wads.sh
 
-- **SIGIL II installs and plays.** It never did through this script, which loaded it in a way that crashes on its first map.
-- **Both forms of SIGIL and SIGIL II.** Their payloads hold the file as released and, where `wads/` has it, one that takes the place of another episode: SIGIL_COMPAT for Episode 3, and for SIGIL II a copy for Episode 1 that `tools/make-sigil2-compat.py` writes. A payload looks at the engine of the base DOOM payload when it starts and loads the form that engine can play, so it works with this engine and with an older one. Games saved in the two forms are kept apart.
-- **`deploy` checks what it does.** It copies only the files that differ, compares checksums afterwards, and says how each payload will play with the engine that is on the Pager. It refuses while DOOM is running there, or when the base payload is missing. Copy errors used to go unnoticed.
-- A WAD that cannot be installed says why, and `list` shows what of each add-on would go into its payload.
-- The generated payloads put the services, the motor and the lights back however the script ends, and check their WADs before they take the Pager's screen.
+- **It copies WADs, and that is all.** Every WAD in `wads/` goes into the DOOM payload's `wads/` folder on the Pager, the ones nobody has heard of included: only what is not there yet, each copy checked. It makes no payloads any more.
+- **An older install is folded in.** The WADs and saved games of the payloads earlier releases made for each WAD, and of the deathmatch payload, are moved into the DOOM payload, and those payloads are removed.
+- `list` says what becomes of each file in `wads/`, and `identify` what a WAD is.
 
 ### build.sh
 

@@ -3184,6 +3184,227 @@ The work as it stood, with its tests and their references, is in
 `tooling-lighting.patch` go on top of the commits of that day that hold
 the status bar setting; `README.txt` there says how.
 
+## 28. The view drawn into the panel's image (2026-12-14)
+
+The large one of 23.6, begun the day the release was committed. On
+branches `panel16` of both repositories, behind an option, not shipped.
+
+### 28.1 What it is
+
+`-direct`: a frame of a level whose view fills the screen, in high
+detail, is drawn 16 bits a pixel into the image the presenter pushes to
+the panel, turned as the panel is, instead of into the game's 8-bit
+screen and from there. Column x, row y of the screen is
+`image[x*222 + (221-y)]`: down a column of the screen is backwards along
+a row of the image, so a wall column's pixels lie next to each other,
+and a floor span's are a row apart.
+
+- Four drawers (`R_DrawColumn16`, the recoloured sprite, the spectre,
+  `R_DrawSpan16`), chosen per frame in `R_RenderPlayerView`.
+- Light maps that hold the panel's colours (`colormaps16`): entry for
+  entry `palette565[COLORMAP[i]]`, one set for each of PLAYPAL's fourteen
+  palettes, made once (and again when gamma changes), so that a pain or
+  pickup flash is a change of pointer. A drawer finds its map from the
+  8-bit one it was given: nothing that picks a light map had to change.
+- What is drawn over the view (HUD, messages, menus, the crosshair) goes
+  through one loop in `v_video.c` (`V_DrawPost`), which has a 16-bit
+  twin.
+- Everything else is drawn as ever, frame by frame: title and
+  intermission, the automap, a view smaller than the screen or with the
+  status bar, low detail, and any frame with `-rows` or `-dither`.
+- Two things read the picture instead of only writing it. The spectre
+  darkens its neighbour pixel through light map 6, by palette entry: the
+  image holds colours, so a table leads from a colour back to an entry
+  (the lower one where two entries are one colour on the panel). The
+  melt between levels moves the game's screen about: the old picture is
+  kept as an image, each frame of the melt is converted as it would have
+  been, and in every column the kept picture is laid over the part that
+  has not gone yet (`wipe_MeltOffset`).
+
+### 28.2 Is it the same picture
+
+It has to be, and the suite says so (group `direct`, twins of existing
+cases that fold every frame shown into a checksum and must arrive at the
+other case's): all of DEMO2; every menu and the help screens; screen
+sizes, low detail and the automap, there and back; a level left for
+another, every frame of the melt; the status bar switched on and off;
+random keys on three maps (the same game). DEMO1 and DEMO3 have
+spectres: frames with one differ in a few of its pixels (132 at most in
+a frame sampled every 90 tics), where two palette entries are one colour
+on the panel, so those two have references of their own.
+
+### 28.3 What it saves
+
+Instructions a frame of DEMO3, profile-guided build, under emulation:
+
+| | instructions | data-cache misses |
+|---|---|---|
+| the release (dc3ee9d) | 1,644,900 | 22,953 |
+| this branch, the 8-bit screen | 1,596,244 | 22,909 |
+| this branch, `-direct` | 1,295,894 | 17,036 |
+
+`-direct` is 19 % fewer instructions than the same build without it and
+26 % fewer data-cache misses; in the build that is not profile-guided
+the modelled frame time falls by 22 %. The pass it removes was 464,000
+instructions; the drawers cost one more a pixel (the entry of a 16-bit
+table needs its index doubled first; the DSP extension's `lhx` then
+loads it, asked for by name as in the blit). Without `lhx` the saving
+was 6 %, not 19.
+
+On the Pager (demo3, one pass of 7 s at the panel's pace and one
+uncapped, `build/eff/panel/bench-direct.sh`):
+
+| | work a frame, at the panel's pace | uncapped |
+|---|---|---|
+| the release | 9.66 ms | 94.3 fps |
+| this branch, the 8-bit screen | 9.51 ms | 95.5 fps |
+| this branch, `-direct` | 7.96 ms | 130.6 fps |
+| ... with `-truelight` (32 levels then) | 8.07 ms | |
+
+25 frames a second on the panel in every row: it takes 39.6 ms to
+receive one. The direct path frees the processor; it does not show more
+frames. Uncapped it is 38 % faster, more than the instructions say: the
+pass that is gone was the one that missed the cache most.
+
+### 28.4 What else came out of looking at every instruction
+
+The 24KEc reports MIPS32r2, the DSP extension and MIPS16; the build is
+for exactly that (`-march=24kec`). Counted over a frame, the indexed
+loads of the DSP extension are 17 % of everything executed, bit-field
+extract and insert 8 %; conditional moves, branch-likely and prefetch
+are used. What was not:
+
+- **The DSP accumulator for `FixedMul`**: the product into an
+  accumulator and the middle 32 bits out of it (`mult`, `extr.w`), two
+  instructions for six. 1.0 % of a frame; 315 checkpoints of game state
+  and picture on the three demos unchanged.
+- **Section anchors** (`-fsection-anchors`): neighbouring globals from
+  one address in a register instead of an address each, which on MIPS is
+  a `lui` every time. 3 % of a frame and 12 KB of code. The release was
+  spending 3.2 % of its instructions on `lui`.
+- **The division per wall column** (`dc_iscale`): done for every column
+  of every wall, and more than half of those columns draw nothing
+  (hidden). Now done when a tier of the column is drawn. The emulator
+  counts a division as one instruction; on the Pager, measured with a
+  loop of three million of each: a division of 0xffffffff takes 61 ns,
+  35 cycles at 580 MHz (one with a 16-bit dividend 42 ns; a 64-bit
+  multiply and shift, as `FixedMul` was, 31 ns). 1,486 divisions a frame
+  were 52,000 cycles; some 850 of them are gone.
+
+Together the 8-bit path is 3.0 % cheaper than the release. No use here:
+MIPS16 (smaller, slower), the DSP extension's saturating and packed
+arithmetic (nothing hot fits it; sound mixing is a few thousand
+instructions a second).
+
+Still there: a `sll` a pixel to double the index of a 16-bit table
+(121,000 a frame; `lhx` does not scale); the HUD, redrawn every frame at
+66,000 instructions; `W_CacheLumpNum` at 19,000.
+
+Training the profile-guided build on the direct path as well (two more
+runs) makes `-direct` 0.55 % cheaper and the 8-bit path 0.08 % dearer.
+Kept, since the direct path is the one meant to be used.
+
+### 28.5 Light levels in true colour
+
+`-truelight`, with `-direct`: the 32 maps that are light levels hold the
+colour itself at that level, by the rule COLORMAP was made with (a 32nd
+less of red, green and blue a level, rounded the same way, then gamma),
+instead of the nearest of the palette's 256, which is what COLORMAP
+holds. The same cost to the instruction. A frame of DEMO3 has 276
+colours where it had 138; the stripes of section 27 are still 32 steps
+but lose the jumps of hue that made them show, and the picture is 4 %
+darker, since COLORMAP's nearest colour is more often brighter than the
+true one. Not DOOM's picture: brown brick stays brown where it went
+grey-green. The spectre darkens the colour by map 6's 26/32 instead of
+going back through the palette. To be judged on the panel.
+
+Finer light levels than 32 (section 27) would go on top of this: the
+panel's red and blue have 32 levels, green 64.
+
+### 28.6 What other engines do
+
+Read on that day: libretro-prboom, PrBoom-Plus and Doom Legacy draw 16
+bits directly, Crispy Doom (true-colour build) and Odamex 32; all with
+tables from palette entry to finished pixel, as here; PrBoom's family
+and FastDoom convert every palette once and change a pointer for a
+flash, which is where that came from. Their spectres darken the colour
+by arithmetic. Every port for a microcontroller or handheld that was
+read (rp2040-doom, esp32-doom, stm32doom, Game & Watch, retro-go)
+renders 8 bits and converts on the way out, two of them turning the
+picture in that pass; none draws into a turned buffer. Nothing was
+copied.
+
+## 29. What a picture of colours allows (2026-12-14)
+
+Asked for the evening the two experimental entries were tried on the
+Pager ("it's hard to tell the difference", of `-direct` and `-truelight`
+with 32 levels): the other things engines do with colour once the view
+is not a picture of palette entries. All behind options, with `-direct`,
+all on the `panel16` branches; none changes the game (the state of DEMO3
+is the same at all 61 checkpoints with everything on).
+
+**Light levels.** `-truelight` now means 64 of them (`-lightlevels 32`
+for DOOM's count). A second set of light tables, picked per frame
+(`R_SetDrawers`): a wall changes by a level for every step of its scale
+where DOOM changes by one for every two, and a floor follows its distance
+in steps of 2 map units instead of 16 (the fine steps of section 25).
+DOOM's own floor table has each entry eight times, so that both use one
+shift and one limit and the 8-bit path pays nothing for the choice. The
+fine tables point into a stand-in with 64 maps that nothing draws from;
+the drawers find the real map, in the panel's colours, by its place
+(`lightmaps16 + (dc_colormap - lightbase)`). 64 and not more: the panel
+has 32 levels of red and blue and 64 of green.
+
+**Dither.** On by default with `-truelight` (`-nolightdither`): every
+light map is there in two roundings, up from a quarter of the way
+between two of the panel's levels and up from three quarters, and the
+drawers take the two in a chequerboard (`R_DrawColumn16D`,
+`R_DrawSpan16D`: two pixels a turn, each through its own map). Measured
+side effect: the picture is brighter, 8 % in a dark frame, because
+dropping the bits the panel has no room for (what every other path does)
+is darker than the colour by half a step on average, and a step is a
+large part of a dark colour.
+
+**The melt.** Made of two images now, the picture that goes and the one
+that comes, the latter drawn into an image as well when it is a level
+(`wipeimage` in `D_Display`); `f_wipe.c` only says how far each column
+has got. Without that a level began in DOOM's colours and changed to the
+new ones when the melt was over.
+
+**Translucency** (`-translucent`): the things Crispy Doom draws
+see-through, and its rule: a frame at full brightness is added to what
+is behind it, any other covers five eighths (Crispy: 66 %). Told at draw
+time by what the thing is (`R_ThingBlend`), not by a flag, so that the
+game and its saves know nothing of it; a missile that has hit is its
+explosion.
+
+**Brightmaps** (`-brightmaps`): Crispy Doom's tables and its list of 91
+wall textures, taken as they are with their notices (`r_bmaps.c`;
+GPLv2-or-later like this engine). Crispy looks every pixel of every
+column up in the table; here only a column of a texture that has one
+goes through a drawer that does (`R_DrawBrightColumn16`).
+
+**Tuning** (`-saturation`, `-panelgamma`): applied to every colour shown,
+on either path, after DOOM's own gamma. Nothing unless asked for; for
+finding out by eye what this panel wants.
+
+A frame of DEMO3, instructions, build without a profile, against the
+8-bit path of the same build:
+
+| | instructions | data-cache misses |
+|---|---|---|
+| `-direct` | -19.5 % | -25.7 % |
+| + `-truelight` (64 levels, dither) | -18.1 % | -23.1 % |
+| + `-translucent -brightmaps` | -16.9 % | -23.0 % |
+
+The dither's drawers cost 1.4 points, the other two 1.2 on this demo.
+The 8-bit path itself is 0.25 % dearer for the brightmaps' three tests
+per wall column.
+
+The first on-device figures are of the stage before this one (section
+28): work a frame 9.66 ms in the release, 7.96 ms with `-direct`;
+uncapped 94.3 against 130.6 frames a second.
+
 ---
 
 *Last updated: 2026-12-14*
