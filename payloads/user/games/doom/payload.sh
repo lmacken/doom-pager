@@ -39,18 +39,9 @@ LOOK="-direct -truelight -translucent -brightmaps"
 # Something is missing: a dialog where the firmware has one (1.0.8 and
 # later), and a line in the payload's log in any case
 fail() {
-    stop_spinner
     LOG red "ERROR: $1"
     command -v ERROR_DIALOG >/dev/null 2>&1 && ERROR_DIALOG "DOOM: $1" >/dev/null 2>&1
     exit 1
-}
-
-# Looking through the WADs takes a moment: a spinner says so until the
-# list is ready (START_SPINNER gives the number STOP_SPINNER wants)
-SPINNER=$(START_SPINNER "Loading WADs..." 2>/dev/null)
-stop_spinner() {
-    [ -n "$SPINNER" ] && STOP_SPINNER "$SPINNER" >/dev/null 2>&1
-    SPINNER=
 }
 
 cd "$PAYLOAD_DIR" || fail "$PAYLOAD_DIR not found"
@@ -239,7 +230,7 @@ add_game() {
     LABELS+=("$1"); IWADS+=("$2"); FLAGS+=("$3"); PWADS+=("$4")
 }
 
-# The games everybody knows, by their names and in their order
+# The games everybody knows, by their names
 SHAREWARE=$(find_wad doom1.wad) && add_game "DOOM (Shareware)" "$SHAREWARE"
 ULTIMATE=$(find_wad doom.wad doomu.wad) && add_game "The Ultimate DOOM" "$ULTIMATE"
 SIGIL=$(find_wad sigil.wad sigil_v1_23.wad sigil_v1_21.wad sigil_v1_2.wad)
@@ -296,17 +287,33 @@ done
 
 [ ${#LABELS[@]} -gt 0 ] || fail "No .wad file found"
 
-# deathmatch is played on the shareware maps, which everybody has
+# The list in the order of the alphabet, whatever the case of a name.
+# (Sorted as bytes, so that it is the same list on the Pager as anywhere
+# else.)
+ORDER=$(for N in "${!LABELS[@]}"; do
+            KEY=${LABELS[$N],,}
+            printf '%s\t%s\n' "${KEY//$'\t'/ }" "$N"
+        done | LC_ALL=C sort | cut -f 2)
+SORTED_LABELS=(); SORTED_IWADS=(); SORTED_FLAGS=(); SORTED_PWADS=()
+for N in $ORDER; do
+    SORTED_LABELS+=("${LABELS[$N]}"); SORTED_IWADS+=("${IWADS[$N]}")
+    SORTED_FLAGS+=("${FLAGS[$N]}"); SORTED_PWADS+=("${PWADS[$N]}")
+done
+LABELS=("${SORTED_LABELS[@]}"); IWADS=("${SORTED_IWADS[@]}")
+FLAGS=("${SORTED_FLAGS[@]}"); PWADS=("${SORTED_PWADS[@]}")
+
+# deathmatch, which is not a WAD, after the last of them: it is played on
+# the shareware maps, which everybody has
 DEATHMATCH="Deathmatch (online)"
 [ -n "$SHAREWARE" ] && LABELS+=("$DEATHMATCH")
 
-stop_spinner
-
 # ---- which one -----------------------------------------------------------
 
-# the one played last comes up first
+# the one played last is where the list opens; the first time, the game
+# that is always there
 LAST_FILE="$PAYLOAD_DIR/last-game"
 CHOICE=${LABELS[0]}
+[ -n "$SHAREWARE" ] && CHOICE="DOOM (Shareware)"
 LAST=$(cat "$LAST_FILE" 2>/dev/null)
 for L in "${LABELS[@]}"; do [ "$L" = "$LAST" ] && CHOICE=$L; done
 

@@ -637,8 +637,6 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
             body = ""
             if name == "UI_TAKEOVER":
                 body = f"exit {takeover}\n"
-            elif name == "START_SPINNER":
-                body = "echo 7\n"           # (the real one prints the spinner's number)
             elif name == "LIST_PICKER":
                 # (the real one prints the option chosen: here what the case
                 # says for the list of games, otherwise the one it comes up with)
@@ -706,8 +704,6 @@ def payload_case(name, doc, payload="doom", expect=(), any_order=(), engine=None
     env = {"_PAYLOAD_HOME": "{out}/home", "INITD": "{out}/initd"}
     if takeover_as:
         env["TAKEOVER"] = takeover_as
-    # (the payload looks through its WADs behind a spinner, whatever follows)
-    expect = ("START_SPINNER Loading WADs...", "STOP_SPINNER 7") + tuple(expect)
     case(name, "payload", f"{PAYLOADS}/{payload}/payload.sh", program="script", end="quit", golden=False,
          hash=0, stats=False, timeout=60, env=env,
          setup=pager_stage(**stage), check=payload_calls(*expect, any_order=any_order, engine=engine), doc=doc)
@@ -763,8 +759,9 @@ WADS = (("home/wads/doom.wad", "IWAD", ""), ("home/wads/DOOM2.WAD", "IWAD", ""),
         ("home/wads/SIGIL_V1_23.wad", "PWAD", "E5M1"), ("home/wads/sigil2.wad", "PWAD", "E6M1"),
         ("home/wads/nerve.wad", "PWAD", "MAP01"), ("home/wads/plutonia.wad", "IWAD", ""),
         ("home/wads/sigil-compat.wad", "PWAD", "E3M1"))
-ALL_GAMES = ("DOOM (Shareware)", "The Ultimate DOOM", "SIGIL", "SIGIL II", "DOOM II",
-             "No Rest for the Living", "Plutonia", DEATHMATCH)
+# (the list is in the order of the alphabet, deathmatch after the WADs)
+ALL_GAMES = ("DOOM (Shareware)", "DOOM II", "No Rest for the Living", "Plutonia", "SIGIL", "SIGIL II",
+             "The Ultimate DOOM", DEATHMATCH)
 LIST_ALL = "LIST_PICKER DOOM " + " ".join(ALL_GAMES)
 AFTER_UI = ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
             "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE")
@@ -792,7 +789,7 @@ payload_case("payload-last", "the game played last is the one the list comes up 
 UNKNOWN = (("home/wads/doom2.wad", "IWAD", ""), ("home/wads/Anymaps.wad", "PWAD", "CREDIT MAP07 THINGS"),
            ("home/wads/owngame.wad", "IWAD", "MAP01 THINGS"),
            ("home/wads/e1remix.wad", "PWAD", "E1M1 THINGS", "plays like MAP01 of the other game"))
-LIST_UNKNOWN = ("LIST_PICKER DOOM DOOM (Shareware) DOOM II Anymaps e1remix owngame " + DEATHMATCH
+LIST_UNKNOWN = ("LIST_PICKER DOOM Anymaps DOOM (Shareware) DOOM II e1remix owngame " + DEATHMATCH
                 + " DOOM (Shareware)")
 payload_case("payload-any-wad", "a WAD nobody has heard of, with maps for DOOM II: on doom2.wad, saves of its own",
              files=UNKNOWN, pick="Anymaps",
@@ -812,7 +809,7 @@ payload_case("payload-any-iwad", "... a game of its own",
              engine="-iwad {out}/home/wads/owngame.wad -savedir {out}/home/saves/owngame -features")
 payload_case("payload-needs", "a WAD whose game is not here is in the list all the same, and says what it needs",
              files=(("home/wads/Anymaps.wad", "PWAD", "MAP01 THINGS"),), pick="Anymaps",
-             expect=("LIST_PICKER DOOM DOOM (Shareware) Anymaps " + DEATHMATCH + " DOOM (Shareware)",
+             expect=("LIST_PICKER DOOM Anymaps DOOM (Shareware) " + DEATHMATCH + " DOOM (Shareware)",
                      "LOG red ERROR: Anymaps needs doom2.wad, which is not in wads/",
                      "ERROR_DIALOG DOOM: Anymaps needs doom2.wad, which is not in wads/"))
 # What a WAD is called in the list: what it says itself (GAMECONF, which
@@ -826,8 +823,8 @@ NAMED = (("home/wads/doom.wad", "IWAD", ""), ("home/wads/doom2.wad", "IWAD", "")
          ("home/wads/freedoom2.wad", "IWAD", "MAP01"),
          ("home/wads/sunlust.wad", "PWAD", "MAP01 THINGS"),
          ("home/wads/textures.wad", "PWAD", "TX_START WALL1 TX_END"))
-LIST_NAMED = ("LIST_PICKER DOOM DOOM (Shareware) The Ultimate DOOM DOOM II Arrival Arrival (b-side) "
-              "Freedoom: Phase 2 Sunlust textures (no maps) " + DEATHMATCH + " DOOM (Shareware)")
+LIST_NAMED = ("LIST_PICKER DOOM Arrival Arrival (b-side) DOOM (Shareware) DOOM II Freedoom: Phase 2 "
+              "Sunlust textures (no maps) The Ultimate DOOM " + DEATHMATCH + " DOOM (Shareware)")
 payload_case("payload-named", "a well-known WAD is in the list under its name, and keeps its file's name for its saves",
              files=NAMED, pick="Sunlust",
              expect=(LIST_NAMED, "LOG Sunlust", "WAIT_FOR_INPUT") + AFTER_UI,
