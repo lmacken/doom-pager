@@ -13,6 +13,7 @@ Keys are doom key codes (doomkeys.h) pressed at a game tic:
 import math
 
 import os
+import struct
 import subprocess
 import sys
 import time
@@ -620,7 +621,7 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
     exit codes of UI_TAKEOVER and of the engine. stopped: the payload is
     told to end while the game runs (as "stop payload" does). files: other
     WADs on the Pager, (path from the folder the payloads are in, IWAD or
-    PWAD, text inside). pick: what the list of games is answered with (as
+    PWAD, the names of its lumps[, a text inside: its GAMECONF, if it has that lump]). pick: what the list of games is answered with (as
     it comes up, if nothing is said); cancel: it is backed out of. last:
     the game that was played last.
     """
@@ -636,6 +637,8 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
             body = ""
             if name == "UI_TAKEOVER":
                 body = f"exit {takeover}\n"
+            elif name == "START_SPINNER":
+                body = "echo 7\n"           # (the real one prints the spinner's number)
             elif name == "LIST_PICKER":
                 # (the real one prints the option chosen: here what the case
                 # says for the list of games, otherwise the one it comes up with)
@@ -650,9 +653,17 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
                  + f"echo 'the last line of the game log'\nexit {game}\n")
         if wad:
             (out / "home/doom1.wad").write_bytes(b"IWAD")
-        for path, kind, inside in files:
+        for path, kind, lumps, *rest in files:
+            text = rest[0] if rest else ""
             (out / path).parent.mkdir(parents=True, exist_ok=True)
-            (out / path).write_bytes(kind.encode() + inside.encode())
+            # (a WAD as far as its header and directory go: the lumps
+            # named, all empty, after a text that is nobody's, or is what
+            # the lump GAMECONF holds if there is one)
+            names = lumps.split()
+            (out / path).write_bytes(
+                kind.encode() + struct.pack("<ii", len(names), 12 + len(text)) + text.encode()
+                + b"".join(struct.pack("<ii8s", 12, len(text) if n == "GAMECONF" else 0, n.encode())
+                           for n in names))
         if last:
             (out / "home/last-game").write_text(last + "\n")
     return setup
@@ -695,6 +706,8 @@ def payload_case(name, doc, payload="doom", expect=(), any_order=(), engine=None
     env = {"_PAYLOAD_HOME": "{out}/home", "INITD": "{out}/initd"}
     if takeover_as:
         env["TAKEOVER"] = takeover_as
+    # (the payload looks through its WADs behind a spinner, whatever follows)
+    expect = ("START_SPINNER Loading WADs...", "STOP_SPINNER 7") + tuple(expect)
     case(name, "payload", f"{PAYLOADS}/{payload}/payload.sh", program="script", end="quit", golden=False,
          hash=0, stats=False, timeout=60, env=env,
          setup=pager_stage(**stage), check=payload_calls(*expect, any_order=any_order, engine=engine), doc=doc)
@@ -772,33 +785,65 @@ payload_case("payload-last", "the game played last is the one the list comes up 
              expect=(LIST_ALL + " No Rest for the Living", "LOG No Rest for the Living", "WAIT_FOR_INPUT") + AFTER_UI,
              any_order=("bluetoothd start", "LOG DOOM exited."),
              engine="-iwad {out}/home/wads/DOOM2.WAD -file {out}/home/wads/nerve.wad -savedir {out}/home/saves/nerve -features")
-# A WAD nobody has heard of: by itself if it is an IWAD, otherwise on the
-# game its maps are for.
-UNKNOWN = (("home/wads/doom2.wad", "IWAD", ""), ("home/wads/Eviternity.wad", "PWAD", "xxMAP01xx"),
-           ("home/wads/freedoom2.wad", "IWAD", ""), ("home/wads/dtwid.wad", "PWAD", "xxE1M1xx"))
-LIST_UNKNOWN = ("LIST_PICKER DOOM DOOM (Shareware) DOOM II Eviternity dtwid freedoom2 " + DEATHMATCH
+# A WAD nobody has heard of, under its file's name: by itself if it is an
+# IWAD, otherwise on the game its maps are for.
+# (Which game a WAD's maps are for is read from its directory: one map
+# that is not the first is enough, and a text that says MAP01 is not one.)
+UNKNOWN = (("home/wads/doom2.wad", "IWAD", ""), ("home/wads/Anymaps.wad", "PWAD", "CREDIT MAP07 THINGS"),
+           ("home/wads/owngame.wad", "IWAD", "MAP01 THINGS"),
+           ("home/wads/e1remix.wad", "PWAD", "E1M1 THINGS", "plays like MAP01 of the other game"))
+LIST_UNKNOWN = ("LIST_PICKER DOOM DOOM (Shareware) DOOM II Anymaps e1remix owngame " + DEATHMATCH
                 + " DOOM (Shareware)")
 payload_case("payload-any-wad", "a WAD nobody has heard of, with maps for DOOM II: on doom2.wad, saves of its own",
-             files=UNKNOWN, pick="Eviternity",
-             expect=(LIST_UNKNOWN, "LOG Eviternity", "WAIT_FOR_INPUT") + AFTER_UI,
+             files=UNKNOWN, pick="Anymaps",
+             expect=(LIST_UNKNOWN, "LOG Anymaps", "WAIT_FOR_INPUT") + AFTER_UI,
              any_order=("bluetoothd start", "LOG DOOM exited."),
-             engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/Eviternity.wad "
-                    "-savedir {out}/home/saves/eviternity -features {out}/home/extras.cfg " + LOOK_ARGS)
+             engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/Anymaps.wad "
+                    "-savedir {out}/home/saves/anymaps -features {out}/home/extras.cfg " + LOOK_ARGS)
 payload_case("payload-any-wad-doom", "... with maps for DOOM and no doom.wad here: on the shareware game",
-             files=UNKNOWN, pick="dtwid",
-             expect=(LIST_UNKNOWN, "LOG dtwid", "WAIT_FOR_INPUT") + AFTER_UI,
+             files=UNKNOWN, pick="e1remix",
+             expect=(LIST_UNKNOWN, "LOG e1remix", "WAIT_FOR_INPUT") + AFTER_UI,
              any_order=("bluetoothd start", "LOG DOOM exited."),
-             engine="-iwad {out}/home/doom1.wad -file {out}/home/wads/dtwid.wad -savedir {out}/home/saves/dtwid -features")
+             engine="-iwad {out}/home/doom1.wad -file {out}/home/wads/e1remix.wad -savedir {out}/home/saves/e1remix -features")
 payload_case("payload-any-iwad", "... a game of its own",
-             files=UNKNOWN, pick="freedoom2",
-             expect=(LIST_UNKNOWN, "LOG freedoom2", "WAIT_FOR_INPUT") + AFTER_UI,
+             files=UNKNOWN, pick="owngame",
+             expect=(LIST_UNKNOWN, "LOG owngame", "WAIT_FOR_INPUT") + AFTER_UI,
              any_order=("bluetoothd start", "LOG DOOM exited."),
-             engine="-iwad {out}/home/wads/freedoom2.wad -savedir {out}/home/saves/freedoom2 -features")
+             engine="-iwad {out}/home/wads/owngame.wad -savedir {out}/home/saves/owngame -features")
 payload_case("payload-needs", "a WAD whose game is not here is in the list all the same, and says what it needs",
-             files=(("home/wads/Eviternity.wad", "PWAD", "xxMAP01xx"),), pick="Eviternity",
-             expect=("LIST_PICKER DOOM DOOM (Shareware) Eviternity " + DEATHMATCH + " DOOM (Shareware)",
-                     "LOG red ERROR: Eviternity needs doom2.wad, which is not in wads/",
-                     "ERROR_DIALOG DOOM: Eviternity needs doom2.wad, which is not in wads/"))
+             files=(("home/wads/Anymaps.wad", "PWAD", "MAP01 THINGS"),), pick="Anymaps",
+             expect=("LIST_PICKER DOOM DOOM (Shareware) Anymaps " + DEATHMATCH + " DOOM (Shareware)",
+                     "LOG red ERROR: Anymaps needs doom2.wad, which is not in wads/",
+                     "ERROR_DIALOG DOOM: Anymaps needs doom2.wad, which is not in wads/"))
+# What a WAD is called in the list: what it says itself (GAMECONF, which
+# also names its game: here against what its maps look like), else what a
+# well-known WAD of that file name is called, else its file's name; two
+# of one name are told apart; one without maps says so.
+GAMECONF = '{"type": "gameconf",\r\n "data": {\r\n  "title": "Arrival",\r\n  "author": "x",\r\n  "iwad": "DOOM2.WAD"}}'
+NAMED = (("home/wads/doom.wad", "IWAD", ""), ("home/wads/doom2.wad", "IWAD", ""),
+         ("home/wads/arrival.wad", "PWAD", "GAMECONF E1M1 THINGS", GAMECONF),
+         ("home/wads/b-side.wad", "PWAD", "GAMECONF MAP01", GAMECONF),
+         ("home/wads/freedoom2.wad", "IWAD", "MAP01"),
+         ("home/wads/sunlust.wad", "PWAD", "MAP01 THINGS"),
+         ("home/wads/textures.wad", "PWAD", "TX_START WALL1 TX_END"))
+LIST_NAMED = ("LIST_PICKER DOOM DOOM (Shareware) The Ultimate DOOM DOOM II Arrival Arrival (b-side) "
+              "Freedoom: Phase 2 Sunlust textures (no maps) " + DEATHMATCH + " DOOM (Shareware)")
+payload_case("payload-named", "a well-known WAD is in the list under its name, and keeps its file's name for its saves",
+             files=NAMED, pick="Sunlust",
+             expect=(LIST_NAMED, "LOG Sunlust", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/sunlust.wad "
+                    "-savedir {out}/home/saves/sunlust -features {out}/home/extras.cfg " + LOOK_ARGS)
+payload_case("payload-named-itself", "a WAD that says what it is called and which game it is for: both are taken at its word",
+             files=NAMED, pick="Arrival",
+             expect=(LIST_NAMED, "LOG Arrival", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/arrival.wad -savedir {out}/home/saves/arrival -features")
+payload_case("payload-no-maps", "a WAD without maps says so in the list, and is loaded on DOOM when picked",
+             files=NAMED, pick="textures (no maps)",
+             expect=(LIST_NAMED, "LOG textures (no maps)", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/doom.wad -file {out}/home/wads/textures.wad -savedir {out}/home/saves/textures -features")
 payload_case("payload-deathmatch", "deathmatch, from the same list: who, how to find the others, then as any game",
              pick=DEATHMATCH,
              expect=(BEFORE[0], "TEXT_PICKER Player Name Pager",

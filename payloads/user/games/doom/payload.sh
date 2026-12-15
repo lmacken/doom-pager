@@ -39,9 +39,18 @@ LOOK="-direct -truelight -translucent -brightmaps"
 # Something is missing: a dialog where the firmware has one (1.0.8 and
 # later), and a line in the payload's log in any case
 fail() {
+    stop_spinner
     LOG red "ERROR: $1"
     command -v ERROR_DIALOG >/dev/null 2>&1 && ERROR_DIALOG "DOOM: $1" >/dev/null 2>&1
     exit 1
+}
+
+# Looking through the WADs takes a moment: a spinner says so until the
+# list is ready (START_SPINNER gives the number STOP_SPINNER wants)
+SPINNER=$(START_SPINNER "Loading WADs..." 2>/dev/null)
+stop_spinner() {
+    [ -n "$SPINNER" ] && STOP_SPINNER "$SPINNER" >/dev/null 2>&1
+    SPINNER=
 }
 
 cd "$PAYLOAD_DIR" || fail "$PAYLOAD_DIR not found"
@@ -56,19 +65,171 @@ for W in "$PAYLOAD_DIR"/*.[wW][aA][dD] "$PAYLOAD_DIR"/wads/*.[wW][aA][dD] "$PAYL
     [ -f "$W" ] && WADS+=("$W")
 done
 
-# lower NAME: a file's name without its folder, in small letters
-lower() { basename "$1" | tr 'A-Z' 'a-z'; }
-
 # find_wad NAME...: the first of these (small letters) that is here, by
-# whatever case its name is written in
+# whatever case its name is written in. (With the shell's own means: a
+# program started for every comparison took seconds on the Pager.)
 find_wad() {
-    local name w
+    local name w base
     for name in "$@"; do
         for w in "${WADS[@]}"; do
-            [ "$(lower "$w")" = "$name" ] && { echo "$w"; return 0; }
+            base=${w##*/}
+            [ "${base,,}" = "$name" ] && { echo "$w"; return 0; }
         done
     done
     return 1
+}
+
+# wad_look WAD: what a WAD says about itself. Asked of its directory, the
+# list of its lumps (sixteen bytes each: where the lump is, how long, its
+# name), which its header says where to find and how long it is. Sets
+#   W_MAPS   doom2: it has maps named MAP01 and so on; doom: E1M1 and so
+#            on; none; or nothing, if that could not be told
+#   W_TITLE  its name, and
+#   W_IWAD   the game it goes on top of, where it has the lump in which
+#            the WADs of the 2024 release say both (GAMECONF)
+# (Looking through the whole file for "MAP01" took four seconds a WAD on
+# the Pager, and a text in it could say MAP01 as well.)
+wad_look() {
+    local hdr n ofs dir conf pos size
+    W_MAPS=; W_TITLE=; W_IWAD=
+    hdr=$(hexdump -s 4 -n 8 -e '2/4 "%u "' "$1" 2>/dev/null)
+    n=${hdr%% *}; ofs=${hdr#* }; ofs=${ofs%% *}
+    case "$n" in ''|*[!0-9]*) n= ;; esac
+    case "$ofs" in ''|*[!0-9]*) n= ;; esac
+    if [ -z "$n" ]; then
+        # (no hexdump here, or no header to speak of: the slow way)
+        grep -a -q "MAP01" "$1" && W_MAPS=doom2
+        return
+    fi
+    W_MAPS=none
+    [ "$n" -gt 0 ] && [ "$n" -le 100000 ] || return
+    # (a line a lump: where:how long:NAME, the name filled up with dots;
+    # kept are the lines of maps and of GAMECONF)
+    dir=$(hexdump -v -s "$ofs" -n $((n * 16)) -e '1/4 "%u:" 1/4 "%u:" 8/1 "%_p" "\n"' "$1" 2>/dev/null \
+          | grep -e ':MAP[0-9][0-9]\.\.\.$' -e ':E[1-9]M[1-9]\.\.\.\.$' -e ':GAMECONF$')
+    case "$dir" in
+        *:MAP[0-9][0-9]...*) W_MAPS=doom2 ;;
+        *:E[1-9]M[1-9]....*) W_MAPS=doom ;;
+    esac
+    case "$dir" in *:GAMECONF*) ;; *) return ;; esac
+    conf=${dir%%:GAMECONF*}; conf=${conf##*$'\n'}
+    pos=${conf%%:*}; size=${conf#*:}
+    [ "$size" -gt 0 ] && [ "$size" -le 8192 ] || return
+    conf=$(dd if="$1" bs=1 skip="$pos" count="$size" 2>/dev/null | tr -d '\r' | tr -c '\n -~' '?')
+    W_TITLE=$(echo "$conf" | sed -n 's/.*"title"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p' | head -n 1)
+    W_TITLE=${W_TITLE:0:32}
+    W_IWAD=$(echo "$conf" | sed -n 's/.*"iwad"[[:space:]]*:[[:space:]]*"\([^"\\/]*\)".*/\1/p' | head -n 1)
+    W_IWAD=${W_IWAD,,}
+}
+
+# wad_name FILE: what a well-known WAD is called, by the name of its file
+# in small letters without the .wad; sets NAMED, to nothing for a WAD that
+# is not in this table. (A name, not a promise: some of these ask more of
+# an engine than this one has.)
+wad_name() {
+    case "$1" in
+        # games of their own
+        freedoom1)  NAMED="Freedoom: Phase 1" ;;
+        freedoom2)  NAMED="Freedoom: Phase 2" ;;
+        freedm)     NAMED="FreeDM" ;;
+        hacx)       NAMED="HacX" ;;
+        chex)       NAMED="Chex Quest" ;;
+        rekkrsa)    NAMED="REKKR" ;;
+        id1)        NAMED="Legacy of Rust" ;;
+        # for DOOM
+        e1m4b)      NAMED="Phobos Mission Control" ;;
+        e1m8b)      NAMED="Tech Gone Bad" ;;
+        dtwid)      NAMED="Doom the Way id Did" ;;
+        dtwid-le)   NAMED="DTWID: The Lost Episodes" ;;
+        neis)       NAMED="No End in Sight" ;;
+        2002ado)    NAMED="2002: A Doom Odyssey" ;;
+        class_ep)   NAMED="Classic Episode" ;;
+        dbimpact)   NAMED="Double Impact" ;;
+        bgcomp)     NAMED="Base Ganymede" ;;
+        fava)       NAMED="Fava Beans" ;;
+        deathless)  NAMED="Deathless" ;;
+        doomzero)   NAMED="Doom Zero" ;;
+        rekkr)      NAMED="REKKR" ;;
+        udino)      NAMED="Ultimate Doom in Name Only" ;;
+        # for DOOM II
+        av)         NAMED="Alien Vendetta" ;;
+        hr)         NAMED="Hell Revealed" ;;
+        hr2final)   NAMED="Hell Revealed II" ;;
+        mm)         NAMED="Memento Mori" ;;
+        mm2)        NAMED="Memento Mori II" ;;
+        requiem)    NAMED="Requiem" ;;
+        scythe)     NAMED="Scythe" ;;
+        scythe2)    NAMED="Scythe 2" ;;
+        scythex)    NAMED="Scythe X" ;;
+        icarus)     NAMED="Icarus: Alien Vanguard" ;;
+        eternal)    NAMED="Eternal Doom" ;;
+        strain)     NAMED="STRAIN" ;;
+        perdgate)   NAMED="Perdition's Gate" ;;
+        hell2pay)   NAMED="Hell to Pay" ;;
+        'tvr!')     NAMED="Revolution!" ;;
+        darken)     NAMED="The Darkening" ;;
+        darken2)    NAMED="The Darkening: Episode 2" ;;
+        ksutra)     NAMED="Kama Sutra" ;;
+        dv)         NAMED="Deus Vult" ;;
+        dv2)        NAMED="Deus Vult II" ;;
+        cchest)     NAMED="Community Chest" ;;
+        cchest2)    NAMED="Community Chest 2" ;;
+        cchest3)    NAMED="Community Chest 3" ;;
+        cchest4)    NAMED="Community Chest 4" ;;
+        pl2)        NAMED="Plutonia 2" ;;
+        prcp)       NAMED="Plutonia Revisited" ;;
+        tntr)       NAMED="TNT: Revilution" ;;
+        d2twid)     NAMED="Doom 2 the Way id Did" ;;
+        d2ino)      NAMED="Doom 2 in Name Only" ;;
+        d2reload)   NAMED="Doom 2 Reloaded" ;;
+        btsx_e1)    NAMED="Back to Saturn X: Episode 1" ;;
+        sunlust)    NAMED="Sunlust" ;;
+        sunder)     NAMED="Sunder" ;;
+        eviternity) NAMED="Eviternity" ;;
+        eviternity2|"eviternity ii") NAMED="Eviternity II" ;;
+        aaliens)    NAMED="Ancient Aliens" ;;
+        valiant)    NAMED="Valiant" ;;
+        gd)         NAMED="Going Down" ;;
+        sodfinal)   NAMED="Speed of Doom" ;;
+        resurge)    NAMED="Resurgence" ;;
+        epic)       NAMED="Epic" ;;
+        epic2)      NAMED="Epic 2" ;;
+        vanguard)   NAMED="Vanguard" ;;
+        lunatic)    NAMED="Lunatic" ;;
+        jenesis)    NAMED="Jenesis" ;;
+        zone300)    NAMED="Zone 300" ;;
+        wos)        NAMED="Whispers of Satan" ;;
+        ur_final)   NAMED="Unholy Realms" ;;
+        uacultra)   NAMED="UAC Ultra" ;;
+        swtchrm)    NAMED="Switcheroom" ;;
+        sid)        NAMED="Suspended in Dusk" ;;
+        jpcp)       NAMED="Japanese Community Project" ;;
+        h_phobia)   NAMED="Hadephobia" ;;
+        struggle)   NAMED="Struggle: Antaresian Legacy" ;;
+        nova)       NAMED="NOVA: The Birth" ;;
+        hellbnd)    NAMED="Hellbound" ;;
+        ndcp)       NAMED="NewDoom Community Project" ;;
+        ndcp2)      NAMED="NewDoom Community Project II" ;;
+        intercep)   NAMED="Interception" ;;
+        intercep2)  NAMED="Interception II" ;;
+        sd20x6)     NAMED="Stardate 20X6" ;;
+        sd20x7)     NAMED="Stardate 20X7" ;;
+        swtw)       NAMED="Swim with the Whales" ;;
+        akeldama)   NAMED="Akeldama" ;;
+        lostciv)    NAMED="Lost Civilization" ;;
+        moonblood)  NAMED="Moonblood" ;;
+        rush)       NAMED="Rush" ;;
+        ozonia)     NAMED="Ozonia" ;;
+        mutiny)     NAMED="Mutiny" ;;
+        syringe)    NAMED="Syringe" ;;
+        crusades)   NAMED="Crusades" ;;
+        dmonfear)   NAMED="Demonfear" ;;
+        10sector)   NAMED="10 Sectors" ;;
+        1klinecp)   NAMED="1000 Line Community Project" ;;
+        dwango5)    NAMED="DWANGO 5" ;;
+        gothicdm)   NAMED="Gothic Deathmatches" ;;
+        *)          NAMED= ;;
+    esac
 }
 
 LABELS=(); IWADS=(); FLAGS=(); PWADS=()
@@ -94,29 +255,43 @@ MASTER=$(find_wad masterlevels.wad)
 TNT=$(find_wad tnt.wad) && add_game "TNT: Evilution" "$TNT"
 PLUTONIA=$(find_wad plutonia.wad) && add_game "Plutonia" "$PLUTONIA"
 
-# Every other WAD, under its file's name: a game of its own if it is one
-# (IWAD), otherwise on top of the game its maps are for (MAP01 and so on:
-# DOOM II; else DOOM). One whose game is not here is in the list all the
-# same, and says what it needs when it is picked.
+# Every other WAD. Its name in the list: what it calls itself (GAMECONF),
+# else what a well-known WAD of that file name is called, else the name of
+# its file. An IWAD is a game of its own; a PWAD goes on top of the game it
+# names, else the one its maps are for (MAP01 and so on: DOOM II; else
+# DOOM), and one that has no maps says so in the list: textures or sounds
+# for other WADs, not a game. One whose game is not here is in the list
+# all the same, and says what it needs when it is picked.
 for W in "${WADS[@]}"; do
     case "$W" in
         "$SHAREWARE"|"$ULTIMATE"|"$SIGIL"|"$SIGIL2"|"$DOOM2"|"$NERVE"|"$MASTER"|"$TNT"|"$PLUTONIA") continue ;;
     esac
     # (a second copy of one of those; the copies of SIGIL made for engines
     # that know four episodes)
-    case "$(lower "$W")" in
+    NAME=${W##*/}
+    case "${NAME,,}" in
         doom1.wad|doom.wad|doomu.wad|doom2.wad|tnt.wad|plutonia.wad|nerve.wad|masterlevels.wad) continue ;;
         sigil.wad|sigil2.wad|sigil_v1_*.wad|sigil_ii_v1_*.wad|*compat*) continue ;;
     esac
-    NAME=$(basename "$W"); NAME=${NAME%.*}
-    case "$(head -c 4 "$W")" in
-        IWAD) add_game "$NAME" "$W" ;;
-        PWAD) if grep -a -q "MAP01" "$W"; then
-                  add_game "$NAME" "${DOOM2:-needs doom2.wad}" -file "$W"
-              else
-                  add_game "$NAME" "${ULTIMATE:-${SHAREWARE:-needs doom.wad}}" -file "$W"
-              fi ;;
-    esac
+    NAME=${NAME%.*}
+    KIND=$(head -c 4 "$W")
+    case "$KIND" in IWAD|PWAD) ;; *) continue ;; esac
+    wad_look "$W"
+    wad_name "${NAME,,}"
+    TITLE=${W_TITLE:-${NAMED:-$NAME}}
+    [ "$KIND" = PWAD ] && [ "$W_MAPS" = none ] && TITLE="$TITLE (no maps)"
+    # (two that are called the same are told apart by their files)
+    for L in "${LABELS[@]}"; do [ "$L" = "$TITLE" ] && { TITLE="$TITLE ($NAME)"; break; }; done
+    if [ "$KIND" = IWAD ]; then
+        add_game "$TITLE" "$W"
+    elif [ -n "$W_IWAD" ]; then
+        BASE=$(find_wad "$W_IWAD") || BASE="needs $W_IWAD"
+        add_game "$TITLE" "$BASE" -file "$W"
+    elif [ "$W_MAPS" = doom2 ]; then
+        add_game "$TITLE" "${DOOM2:-needs doom2.wad}" -file "$W"
+    else
+        add_game "$TITLE" "${ULTIMATE:-${SHAREWARE:-needs doom.wad}}" -file "$W"
+    fi
 done
 
 [ ${#LABELS[@]} -gt 0 ] || fail "No .wad file found"
@@ -124,6 +299,8 @@ done
 # deathmatch is played on the shareware maps, which everybody has
 DEATHMATCH="Deathmatch (online)"
 [ -n "$SHAREWARE" ] && LABELS+=("$DEATHMATCH")
+
+stop_spinner
 
 # ---- which one -----------------------------------------------------------
 
@@ -210,7 +387,7 @@ else
     # shareware game saves beside the engine, as it always has.
     SAVES=
     if [ "$IWAD" != "$SHAREWARE" ] || [ -n "$PWAD" ]; then
-        NAME=$(lower "${PWAD:-$IWAD}"); NAME=${NAME%.*}
+        NAME=${PWAD:-$IWAD}; NAME=${NAME##*/}; NAME=${NAME%.*}; NAME=${NAME,,}
         SAVES="$PAYLOAD_DIR/saves/$NAME"
         mkdir -p "$SAVES"
     fi
