@@ -33,9 +33,10 @@
 # follow the same rule (./build.sh test PGO=0), and what is packaged for
 # release should be a profiled build: it is the one CI builds and tests.
 #
-# deploy copies the base payloads (doom, doom-deathmatch), and then the WAD
-# payloads that install-wads.sh makes of what is in wads/. It copies only
-# what differs, checks each copy, and refuses while DOOM runs on the Pager.
+# deploy copies the DOOM payload, and then the WADs of wads/ into its wads/
+# folder (install-wads.sh): the payload lists every game it finds there.
+# It copies only what differs, checks each copy, and refuses while DOOM
+# runs on the Pager.
 #
 # Environment:
 #   PAGER        where the Pager is (root@172.16.52.1)
@@ -151,10 +152,10 @@ make_engine() {
 # build
 # ----------------------------------------------------------------------------
 
-# The binary into the base payload, and the checksums of both base payloads.
-# (payload.sh of each is kept by hand, there: nothing generates it.)
+# The binary into the payload, and the payload's checksums.
+# (payload.sh is kept by hand, there: nothing generates it.)
 package() {
-    local dir="$GAMES/doom" dm="$GAMES/doom-deathmatch" f
+    local dir="$GAMES/doom"
     [ -f "$dir/doom1.wad" ] || die "$dir/doom1.wad is missing"
     [ -f "$dir/payload.sh" ] || die "$dir/payload.sh is missing"
     if ! cmp -s "$BINARY" "$dir/doomgeneric"; then
@@ -164,17 +165,6 @@ package() {
     chmod 755 "$dir/doomgeneric" "$dir/payload.sh"
     (cd "$dir" && sha256sum doomgeneric doom1.wad payload.sh > SHA256SUMS)
 
-    # The deathmatch payload runs the same engine on the same WAD
-    if [ -f "$dm/payload.sh" ]; then
-        for f in doomgeneric doom1.wad; do
-            if [ "$(readlink "$dm/$f" 2>/dev/null)" != "../doom/$f" ]; then
-                rm -f "$dm/$f"
-                ln -s "../doom/$f" "$dm/$f"
-            fi
-        done
-        chmod 755 "$dm/payload.sh"
-        (cd "$dm" && sha256sum payload.sh > SHA256SUMS)
-    fi
     git -C "$ENGINE" rev-parse HEAD > "$PIN"
     say "Packaged: payloads/user/games/doom/doomgeneric ($(describe "$dir/doomgeneric"))"
     if [ -n "$(git -C "$ENGINE" status --porcelain --untracked-files=no)" ]; then
@@ -278,7 +268,7 @@ put() {
 }
 
 cmd_deploy() {
-    local dir="$GAMES/doom" dm="$GAMES/doom-deathmatch"
+    local dir="$GAMES/doom"
     [ -f "$dir/doomgeneric" ] || die "nothing to deploy: ./build.sh build first"
     if ! (cd "$dir" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
         die "payloads/user/games/doom is not what its SHA256SUMS says: ./build.sh build first"
@@ -305,33 +295,12 @@ cmd_deploy() {
     $PAGER_SSH -n "$PAGER" "cd $DEST/doom && sha256sum -c SHA256SUMS >/dev/null" \
         || die "the files in $DEST/doom are not what SHA256SUMS says"
 
-    if [ -f "$dm/payload.sh" ]; then
-        echo "  doom-deathmatch"
-        $PAGER_SSH -n "$PAGER" "mkdir -p $DEST/doom-deathmatch" || die "cannot make $DEST/doom-deathmatch on the Pager"
-        listing=$(pager_listing "$PAGER" "$DEST/doom-deathmatch") || die "cannot read $DEST/doom-deathmatch on the Pager"
-        put "$dm/payload.sh" "$DEST/doom-deathmatch" "$listing" 755
-        put "$dm/SHA256SUMS" "$DEST/doom-deathmatch" "$listing" 644
-        for f in doomgeneric doom1.wad; do
-            if echo "$listing" | grep -qxF "link $f ../doom/$f"; then
-                echo "    $f: unchanged (link to ../doom/$f)"
-            else
-                $PAGER_SSH -n "$PAGER" "cd $DEST/doom-deathmatch && rm -f $f && ln -s ../doom/$f $f" \
-                    || die "could not link $f on the Pager"
-                echo "    $f: linked to ../doom/$f"
-            fi
-        done
-    fi
-    say "The base payloads are on the Pager: Payloads > Games > DOOM"
+    say "The DOOM payload is on the Pager: Payloads > Games > DOOM"
 
-    # The WAD payloads: made again from wads/, so that they are this
-    # version's, and copied where they differ.
-    if ls "$R"/wads/*.[wW][aA][dD] >/dev/null 2>&1; then
-        say "WAD payloads (install-wads.sh)"
-        mkdir -p "$OUT"
-        PAGER="$PAGER" "$R/install-wads.sh" install > "$OUT/install-wads.log" 2>&1 \
-            || { tail -n 20 "$OUT/install-wads.log" >&2; die "install-wads.sh install failed: see $OUT/install-wads.log"; }
-        PAGER="$PAGER" "$R/install-wads.sh" deploy
-    fi
+    # The WADs of wads/ into the payload's wads/ folder (and what an older
+    # install left on the Pager, a payload for each WAD, folded into it).
+    say "WADs (install-wads.sh)"
+    PAGER="$PAGER" "$R/install-wads.sh" deploy || die "install-wads.sh deploy failed"
 }
 
 cmd_rollback() {

@@ -160,6 +160,11 @@ make_profile() {
     run -timedemo demo3
     run -warp 1 3 -skill 4 -monkey 33 -frames 3000
     run -warp 1 6 -skill 3 -monkey 66 -frames 3000
+    # ... and the view drawn straight into the panel's image, whose loops
+    # the runs above never enter
+    run -playdemo demo1 -frametime 40 -direct
+    run -timedemo demo3 -direct
+    run -timedemo demo3 -direct -truelight -translucent -brightmaps
 
     ls "$P"/obj/*.gcda >/dev/null 2>&1 || die "the runs left no counts in $P/obj"
     rm -rf "$PROFILE.new"
@@ -171,7 +176,7 @@ make_profile() {
         echo "engine     $(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo '?')$([ -n "$(git -C "$SRC" status --porcelain --untracked-files=no 2>/dev/null)" ] && echo ' +changes')"
         echo "compiler   $toolchain"
         echo "variables  ${VARS[*]:-(none)}"
-        echo "runs       $n: the shareware demos at 40 ms a frame, demo3 as a timedemo, two maps with random keys"
+        echo "runs       $n: the shareware demos at 40 ms a frame, demo3 as a timedemo, two maps with random keys; demo1 and demo3 again with -direct, demo3 with the looks on"
         echo "files      $(ls "$PROFILE.new" | wc -l)"
     } > "$PROFILE.new/profile.txt"
     mv "$PROFILE.new" "$PROFILE"

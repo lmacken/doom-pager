@@ -1,22 +1,30 @@
 #!/bin/bash
-# Install custom WADs to the WiFi Pineapple Pager
-# Creates a separate payload for each WAD configuration
+# The WADs for DOOM on the WiFi Pineapple Pager.
+#
+# Every WAD in wads/ here goes into the wads/ folder of the DOOM payload on
+# the Pager, and that is all there is to installing one: the payload lists
+# what it finds there (payloads/user/games/doom/payload.sh), under the
+# game's name if it is one everybody knows and under the file's name if it
+# is not. A WAD nobody has heard of is copied like any other.
 #
 # Usage:
-#   ./install-wads.sh [list|install|deploy|clean|identify]
+#   ./install-wads.sh list             what is in wads/, and what becomes of each
+#   ./install-wads.sh deploy           copy them to the Pager: only what is not
+#                                      there yet, each copy checked
+#   ./install-wads.sh identify [FILE]  say what a WAD is (all of wads/ without FILE)
 #
-# Place WAD files in the wads/ directory, then run:
-#   ./install-wads.sh install
-#   ./install-wads.sh deploy
+# An install from before there was one payload had a payload for each WAD
+# (DOOM II, Plutonia, ...) and one for deathmatch. deploy moves their WADs
+# and saved games into the DOOM payload and removes those payloads: all of
+# them are in the DOOM payload's list now.
 #
-# The payloads run the engine of the base "doom" payload, which has to be
-# on the Pager already (each has a link to ../doom/doomgeneric).
+# Environment:
+#   PAGER   where the Pager is (root@172.16.52.1)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WADS_DIR="$SCRIPT_DIR/wads"
-PAYLOADS_DIR="$SCRIPT_DIR/payloads/user/games"
 PAGER="${PAGER:-root@172.16.52.1}"
-PAGER_DEST="/root/payloads/user/games"
+DOOM_DEST="/root/payloads/user/games/doom"
 
 . "$SCRIPT_DIR/tools/pager-lib.sh"
 
@@ -74,899 +82,198 @@ declare -A WAD_DATABASE=(
 )
 
 # ============================================================================
-# WAD payload configurations
-# Format: payload_name|iwad_pattern|pwad_pattern|title|description|hint
-#   hint: a line for the payload's opening screen (may be empty; SIGIL and
-#         SIGIL II have their own, see payload_choice)
-# What of a PWAD goes into its payload is decided by pwad_parts, below.
-# ============================================================================
-declare -a WAD_CONFIGS=(
-    # Base games (IWADs only)
-    # Note: doom-shareware skipped - base "doom" payload already has doom1.wad
-    "doom-registered|doom.wad||Ultimate DOOM|The Ultimate DOOM (Episodes 1-4)|"
-    "doom2|doom2.wad||DOOM II|DOOM II: Hell on Earth|"
-    "doom-tnt|tnt.wad||TNT: Evilution|Final DOOM: TNT Evilution|"
-    "doom-plutonia|plutonia.wad||Plutonia|Final DOOM: Plutonia Experiment|"
-    
-    # Add-ons (IWAD + PWAD)
-    "doom2-nerve|doom2.wad|nerve.wad|No Rest for the Living|No Rest for the Living (DOOM II expansion)|Maps 1-9 of DOOM II"
-    "doom2-master|doom2.wad|masterlevels.wad|Master Levels|Master Levels for DOOM II|Maps 1-21 of DOOM II"
-    "doom-sigil|doom.wad|sigil.wad|SIGIL|SIGIL by John Romero (an episode of its own in New Game)|"
-    "doom-sigil2|doom.wad|sigil2.wad|SIGIL II|SIGIL II by John Romero (an episode of its own in New Game)|"
-)
-
-# What of an add-on goes into its payload: a line for each file,
-#   "<name in the payload> <copy|convert> <the file in wads/>"
-# and nothing when the add-on is not in wads/.
-#
-# SIGIL and SIGIL II can be there twice. The engine knows them as Episodes
-# 5 and 6 since it took over Crispy Doom's handling of the two; its file
-# then holds the words "SIGIL: Episode 5" and "SIGIL II: Episode 6", and
-# the payload looks for those when it starts (the engine is the base
-# payload's: it may be older or newer than this script).
-#   sigil.wad          the regular SIGIL (it has E5M1): Episode 5
-#   sigil-compat.wad   SIGIL_COMPAT of the same download (it has E3M1):
-#                      takes the place of Episode 3, plays on any engine
-#   sigil2.wad         SIGIL II as released: Episode 6
-#   sigil2-compat.wad  a copy that takes the place of Episode 1, written
-#                      by tools/make-sigil2-compat.py, for an older engine
-# Both of SIGIL II are merged into the IWAD (-merge): it adds a flat and
-# patches that plain -file does not find.
-pwad_parts() {
-    local pwad="$1" path
-    case "$pwad" in
-        sigil.wad)
-            if path=$(find_sigil E5M1); then echo "sigil.wad copy $path"; fi
-            if path=$(find_sigil E3M1); then echo "sigil-compat.wad copy $path"; fi
-            ;;
-        sigil2.wad)
-            if path=$(find_wad "$pwad"); then
-                echo "sigil2.wad copy $path"
-                echo "sigil2-compat.wad convert $path"
-            fi
-            ;;
-        *)
-            if path=$(find_wad "$pwad"); then echo "$(basename "$path") copy $path"; fi
-            ;;
-    esac
-    return 0
-}
-
-# The part of a payload that picks the add-on's file, for payload.sh. It
-# sets PWAD (the file), HINT (a line for the opening screen) and SAVES (a
-# directory for saved games, when not the usual one).
-#   payload_choice plain FILE HINT
-#   payload_choice sigil-both | sigil-e5 | sigil-e3 | sigil2
-payload_choice() {
-    case "$1" in
-        plain)
-            cat << CHOICE
-PWAD="$2"
-HINT="$3"
-SAVES=""
-CHOICE
-            ;;
-        sigil-both)
-            cat << 'CHOICE'
-# SIGIL is here twice: the regular file, Episode 5, for an engine that
-# knows that episode (its file then holds these words), and SIGIL_COMPAT,
-# which takes the place of Episode 3, for an older one. A game saved in
-# the one is not a game of the other: each has its own directory.
-if grep -q "SIGIL: Episode 5" ./doomgeneric; then
-    PWAD="sigil.wad"
-    HINT="New Game > SIGIL (5th episode)"
-    SAVES=".savegame-episode5"
-else
-    PWAD="sigil-compat.wad"
-    HINT="New Game > SIGIL (3rd episode)"
-    SAVES=""
-fi
-CHOICE
-            ;;
-        sigil-e5)
-            cat << 'CHOICE'
-# This is the regular SIGIL, Episode 5: for an engine that knows that
-# episode (its file then holds these words).
-if ! grep -q "SIGIL: Episode 5" ./doomgeneric; then
-    LOG red "ERROR: the DOOM engine here is too old"
-    LOG red "for SIGIL as Episode 5. Install a newer"
-    LOG red "DOOM payload, or SIGIL_COMPAT."
-    exit 1
-fi
-PWAD="sigil.wad"
-HINT="New Game > SIGIL (5th episode)"
-SAVES=".savegame-episode5"
-CHOICE
-            ;;
-        sigil-e3)
-            cat << 'CHOICE'
-# This is SIGIL_COMPAT, which takes the place of Episode 3.
-PWAD="sigil-compat.wad"
-HINT="New Game > SIGIL (3rd episode)"
-SAVES=""
-CHOICE
-            ;;
-        sigil2)
-            cat << 'CHOICE'
-# SIGIL II is here twice: as released, Episode 6, for an engine that knows
-# that episode (its file then holds these words), and a copy that takes
-# the place of Episode 1, for an older one. A game saved in the one is not
-# a game of the other: each has its own directory.
-if grep -q "SIGIL II: Episode 6" ./doomgeneric; then
-    PWAD="sigil2.wad"
-    HINT="New Game > SIGIL II (5th episode)"
-    SAVES=".savegame-episode6"
-else
-    PWAD="sigil2-compat.wad"
-    HINT="New Game > SIGIL II (1st episode)"
-    SAVES=""
-fi
-CHOICE
-            ;;
-    esac
-}
-
-# ============================================================================
-# Helper Functions
+# What becomes of a file
 # ============================================================================
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-log_info() { echo -e "${BLUE}ℹ${NC} $1"; }
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
 log_ok() { echo -e "${GREEN}✓${NC} $1"; }
 log_warn() { echo -e "${YELLOW}⚠${NC} $1"; }
 log_error() { echo -e "${RED}✗${NC} $1"; }
 
-# Get SHA256 of a file
-get_sha256() {
-    sha256sum "$1" 2>/dev/null | cut -d' ' -f1
-}
+get_sha256() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
-# Find WAD file (case-insensitive)
-find_wad() {
-    local wad="$1"
-    # Try exact match first
-    if [ -f "$WADS_DIR/$wad" ]; then
-        echo "$WADS_DIR/$wad"
-        return 0
-    fi
-    # Try case-insensitive
-    local found=$(find "$WADS_DIR" -maxdepth 1 -iname "$wad" -print -quit 2>/dev/null)
-    if [ -n "$found" ]; then
-        echo "$found"
-        return 0
-    fi
-    return 1
-}
-
-# Identify a WAD file by its checksum
-identify_wad() {
-    local wad_path="$1"
-    local sha256=$(get_sha256 "$wad_path")
-    
-    if [ -n "${WAD_DATABASE[$sha256]:-}" ]; then
-        echo "${WAD_DATABASE[$sha256]}"
-        return 0
-    fi
-    
-    # Unknown WAD - return basic info from filename
-    local basename=$(basename "$wad_path")
-    echo "$basename|UNKNOWN|unknown|unknown|unknown|Unknown WAD file"
-    return 1
-}
-
-# Parse WAD info string
-parse_wad_info() {
-    local info="$1"
-    local field="$2"
-    
-    case "$field" in
-        filename) echo "$info" | cut -d'|' -f1 ;;
-        type)     echo "$info" | cut -d'|' -f2 ;;
-        game)     echo "$info" | cut -d'|' -f3 ;;
-        edition)  echo "$info" | cut -d'|' -f4 ;;
-        version)  echo "$info" | cut -d'|' -f5 ;;
-        desc)     echo "$info" | cut -d'|' -f6 ;;
-    esac
-}
-
-# Is there a lump of this name in the WAD?
-wad_has_lump() {
-    python3 - "$1" "$2" <<'PY'
-import struct, sys
-d = open(sys.argv[1], "rb").read()
-n, off = struct.unpack_from("<II", d, 4)
-names = {d[off + 16 * i + 8:off + 16 * i + 16].split(b"\0")[0].decode("latin1").upper()
-         for i in range(n)}
-sys.exit(0 if sys.argv[2].upper() in names else 1)
-PY
-}
-
-# The SIGIL file in wads/ that has this map: E5M1 for the regular one, E3M1
-# for SIGIL_COMPAT. As sigil.wad or sigil_compat.wad, or under the names of
-# the download. Without python3 there is no looking inside: sigil.wad is
-# then taken for SIGIL_COMPAT, as this script always did.
-find_sigil() {
-    local lump="$1" pattern f
-    if ! command -v python3 >/dev/null; then
-        [ "$lump" = E3M1 ] && find_wad sigil.wad
-        return
-    fi
-    for pattern in sigil.wad sigil_compat.wad 'sigil_v*.wad' 'sigil_compat_v*.wad'; do
-        while IFS= read -r f; do
-            if wad_has_lump "$f" "$lump"; then
-                echo "$f"
-                return 0
-            fi
-        done < <(find "$WADS_DIR" -maxdepth 1 -type f -iname "$pattern" 2>/dev/null | sort)
-    done
-    return 1
-}
-
-# Why an add-on that is in wads/ cannot be installed; prints nothing when
-# it can. (The argument is the name the configurations know it by.)
-pwad_problem() {
-    local pwad="$1" path
-    command -v python3 >/dev/null || return 0      # cannot look: let it through
-    case "$pwad" in
-        sigil.wad)
-            if path=$(find_wad "$pwad") && ! wad_has_lump "$path" E5M1 && ! wad_has_lump "$path" E3M1; then
-                echo "neither the regular SIGIL (no E5M1) nor SIGIL_COMPAT (no E3M1)"
-            fi
-            ;;
-        sigil2.wad)
-            if path=$(find_wad "$pwad") && ! wad_has_lump "$path" E6M1; then
-                echo "not SIGIL II as released (no E6M1)"
-            fi
-            ;;
-    esac
-    return 0
-}
-
-# A line about one file of an add-on's payload, for the list.
-pwad_part_note() {
-    local file="$1" src="$2" what
-    what="$(basename "$src") (v$(parse_wad_info "$(identify_wad "$src")" version))"
-    case "$file" in
-        sigil.wad)         echo "$what: Episode 5, with an engine that knows it" ;;
-        sigil-compat.wad)  echo "$what: in the place of Episode 3, with any engine" ;;
-        sigil2.wad)        echo "$what: Episode 6, with an engine that knows it" ;;
-        sigil2-compat.wad) echo "$what, converted: in the place of Episode 1, with an older engine" ;;
-        *)                 echo "$what" ;;
-    esac
-}
-
-# cp, unless the file is there already and the same. A link in the way goes
-# first: cp would write through it, into the file of another payload.
-copy_if_changed() {
-    [ -L "$2" ] && rm -f "$2"
-    cmp -s "$1" "$2" 2>/dev/null || cp "$1" "$2"
-}
-
-# Format file size
 format_size() {
-    local size=$1
-    if command -v numfmt &>/dev/null; then
-        numfmt --to=iec "$size"
+    if command -v numfmt >/dev/null 2>&1; then numfmt --to=iec "$1"; else echo "$1 bytes"; fi
+}
+
+# wad_info FILE: "name on the Pager|what it is", or "|why it stays here".
+# A WAD the table knows gets the name the payload knows it by; any other
+# keeps its own.
+wad_info() {
+    local file="$1" base info name desc
+    base=$(basename "$file")
+    info=${WAD_DATABASE[$(get_sha256 "$file")]:-}
+    if [ -n "$info" ]; then
+        name=$(echo "$info" | cut -d'|' -f1)
+        desc=$(echo "$info" | cut -d'|' -f6)
     else
-        echo "$size bytes"
+        name=$base
+        case "$(head -c 4 "$file")" in
+            IWAD) desc="a game of its own (IWAD), not one this script knows" ;;
+            PWAD) desc="an add-on (PWAD), not one this script knows" ;;
+            *)    echo "|not a WAD"; return ;;
+        esac
     fi
+    case "$(echo "$name $desc" | tr 'A-Z' 'a-z')" in
+        doom1.wad*) echo "|the shareware game: the DOOM payload brings it" ;;
+        *compat*)   echo "|a copy for engines that know four episodes: this one does not need it" ;;
+        *)          echo "$name|$desc" ;;
+    esac
+}
+
+# The WADs of wads/, a line each: "file|name on the Pager|what it is". Of
+# two files that are the same WAD, the first.
+wad_plan() {
+    local file info name seen=" "
+    for file in "$WADS_DIR"/*.[wW][aA][dD]; do
+        [ -f "$file" ] || continue
+        info=$(wad_info "$file")
+        name=${info%%|*}
+        if [ -n "$name" ]; then
+            case "$seen" in *" $name "*) info="|the same WAD as another file here ($name)" ;; esac
+            seen="$seen$name "
+        fi
+        echo "$file|$info"
+    done
 }
 
 # ============================================================================
 # Commands
 # ============================================================================
 
-usage() {
-    cat << EOF
-DOOM WAD Installation Tool for WiFi Pineapple Pager
-
-Usage: $0 <command>
-
-Commands:
-  list      Show available WAD configurations and their status
-  identify  Scan and identify all WADs in the wads/ directory
-  install   Create payload directories for available WAD combinations
-  deploy    Copy the installed payloads to the Pager (SSH): only files that
-            differ, each checked afterwards. Run it again to check an install.
-  clean     Remove all generated WAD payload directories
-
-The Pager is \$PAGER (now: $PAGER).
-
-WAD Directory: $WADS_DIR
-
-Supported IWADs:
-  doom1.wad     - DOOM Shareware (Episode 1 only)
-  doom.wad      - The Ultimate DOOM / DOOM Registered (Episodes 1-4)
-  doom2.wad     - DOOM II: Hell on Earth
-  tnt.wad       - Final DOOM: TNT Evilution
-  plutonia.wad  - Final DOOM: Plutonia Experiment
-
-Supported PWADs:
-  nerve.wad        - No Rest for the Living (requires doom2.wad)
-  masterlevels.wad - Master Levels (requires doom2.wad)
-  sigil.wad        - SIGIL (requires doom.wad): the regular file, SIGIL_COMPAT
-                     (as sigil_compat.wad) or both; the names of the download
-                     (SIGIL_V1_23.wad, SIGIL_COMPAT_V1_23.wad) are found too
-  sigil2.wad       - SIGIL II (requires doom.wad)
-
-Notes:
-  - The payloads run the engine of the base "doom" payload on the Pager, and
-    look at it when they start. A newer engine knows SIGIL and SIGIL II as
-    Episodes 5 and 6 and No Rest for the Living as a game of its own; an
-    older one knows four episodes and DOOM II. 'deploy' says which is there.
-  - SIGIL: the regular file is Episode 5, for the newer engine. SIGIL_COMPAT
-    takes the place of Episode 3 and plays on any. With both in wads/ the
-    payload has both and picks.
-  - SIGIL II is Episode 6 with the newer engine. For an older one the payload
-    also has a copy converted to take the place of Episode 1
-    (tools/make-sigil2-compat.py says why Episode 1, and what stays DOOM's).
-  - Games saved in SIGIL or SIGIL II as an episode of its own are kept apart
-    from those of the copy in another episode's place (.savegame-episode5
-    and .savegame-episode6 in the payload, beside .savegame).
-  - No Rest for the Living and the Master Levels take the place of the first
-    maps of DOOM II. The newer engine knows No Rest for the Living by its
-    file name (nerve.wad) and gives it its own level names, par times, music,
-    skies, secret level (from map 4) and ending (after map 8). With an older
-    engine, and for the Master Levels, what happens between maps is DOOM II's.
-EOF
-}
-
-# Identify all WADs in the directory
 cmd_identify() {
-    echo "=== Scanning WAD Files ==="
-    echo ""
-    
-    local count=0
-    local wad
-    
-    for wad in "$WADS_DIR"/*.wad "$WADS_DIR"/*.WAD; do
-        [ -f "$wad" ] || continue
-        ((count++)) || true
-        
-        local basename=$(basename "$wad")
-        local size=$(stat -c%s "$wad" 2>/dev/null || stat -f%z "$wad" 2>/dev/null || echo "0")
-        local sha256=$(get_sha256 "$wad")
-        local info
-        info=$(identify_wad "$wad") || true
-        
-        local type=$(parse_wad_info "$info" type)
-        local edition=$(parse_wad_info "$info" edition)
-        local version=$(parse_wad_info "$info" version)
-        local desc=$(parse_wad_info "$info" desc)
-        
-        if [ "$type" = "UNKNOWN" ]; then
-            log_warn "$basename"
-            echo "       Size: $(format_size "$size")"
-            echo "       SHA256: ${sha256:0:16}..."
-            echo "       Status: Unknown WAD (not in database)"
+    local file sum info
+    [ $# -gt 0 ] || set -- "$WADS_DIR"/*.[wW][aA][dD]
+    for file in "$@"; do
+        [ -f "$file" ] || { log_error "$file: not there"; continue; }
+        sum=$(get_sha256 "$file")
+        info=${WAD_DATABASE[$sum]:-}
+        echo "$(basename "$file")  $(format_size "$(stat -c%s "$file")")  $sum"
+        if [ -n "$info" ]; then
+            echo "    $(echo "$info" | cut -d'|' -f6)  ($(echo "$info" | cut -d'|' -f2), $(echo "$info" | cut -d'|' -f4))"
         else
-            log_ok "$basename"
-            echo "       Type: $type ($edition)"
-            echo "       Version: $version"
-            echo "       Description: $desc"
-            echo "       SHA256: ${sha256:0:16}..."
+            echo "    not in this script's table: $(head -c 4 "$file" | tr -cd 'A-Z')"
         fi
-        echo ""
-    done
-    
-    if [ "$count" -eq 0 ]; then
-        log_warn "No WAD files found in $WADS_DIR"
-        echo ""
-        echo "Place your WAD files there, then run: $0 identify"
-    else
-        echo "Found $count WAD file(s)"
-    fi
-}
-
-# The configurations, base games (doom-registered, doom2) first: the others
-# link to their IWADs.
-ordered_configs() {
-    local config name
-    for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name _ <<< "$config"
-        case "$name" in doom-registered|doom2) echo "$config" ;; esac
-    done
-    for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name _ <<< "$config"
-        case "$name" in doom-registered|doom2) ;; *) echo "$config" ;; esac
     done
 }
 
-# List available configurations
 cmd_list() {
-    echo "=== WAD Payload Configurations ==="
-    echo ""
-    
-    local config
-    for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
-        
-        # Check IWAD
-        local iwad_path
-        iwad_path=$(find_wad "$iwad") || true
-        local iwad_ok=false
-        local iwad_info=""
-        
-        if [ -n "$iwad_path" ]; then
-            iwad_ok=true
-            iwad_info=$(identify_wad "$iwad_path") || true
-        fi
-        
-        # Check PWAD if needed
-        local pwad_ok=true
-        local parts=""
-        local problem=""
-        if [ -n "$pwad" ]; then
-            parts=$(pwad_parts "$pwad")
-            problem=$(pwad_problem "$pwad")
-            [ -n "$parts" ] || pwad_ok=false
-        fi
-        
-        # Display status
-        if $iwad_ok && $pwad_ok && [ -z "$problem" ]; then
-            log_ok "$title ($name)"
-            echo "    $desc"
-            
-            local iwad_edition=$(parse_wad_info "$iwad_info" edition)
-            echo "    IWAD: $iwad ($iwad_edition)"
-            
-            if [ -n "$pwad" ]; then
-                local file how src
-                while read -r file how src; do
-                    echo "    PWAD: $(pwad_part_note "$file" "$src")"
-                done <<< "$parts"
-            fi
-            
+    local line file rest name desc
+    [ -d "$WADS_DIR" ] || { log_warn "there is no wads/ folder here: put WADs into $WADS_DIR"; return 0; }
+    echo "In $WADS_DIR:"
+    wad_plan | while IFS= read -r line; do
+        file=${line%%|*}; rest=${line#*|}; name=${rest%%|*}; desc=${rest#*|}
+        if [ -n "$name" ]; then
+            printf "  %-22s -> wads/%-18s %s\n" "$(basename "$file")" "$name" "$desc"
         else
-            log_error "$title ($name)"
-            if ! $iwad_ok; then
-                echo "    Missing IWAD: $iwad"
-            fi
-            if [ -n "$pwad" ] && ! $pwad_ok; then
-                echo "    Missing PWAD: $pwad"
-            fi
-            if [ -n "$problem" ]; then
-                echo "    $pwad: $problem"
-            fi
+            printf "  %-22s    %-23s %s\n" "$(basename "$file")" "(stays here)" "$desc"
         fi
-        echo ""
     done
 }
 
-# Create payload for a WAD configuration
-create_payload() {
-    local name="$1"
-    local iwad="$2"
-    local pwad="$3"
-    local title="$4"
-    local desc="$5"
-    local hint="$6"
-    
-    local payload_dir="$PAYLOADS_DIR/$name"
-    mkdir -p "$payload_dir"
-    
-    # Find WAD paths
-    local iwad_path
-    iwad_path=$(find_wad "$iwad") || return 1
-    local iwad_basename=$(basename "$iwad_path")
-    
-    # The add-on's files (pwad_parts), and how the payload picks among them
-    local parts="" pwad_names="" pwad_opt="-file" choice=""
-    local file how src
-    if [ -n "$pwad" ]; then
-        parts=$(pwad_parts "$pwad")
-        [ -n "$parts" ] || return 1
-        pwad_names=$(echo "$parts" | cut -d' ' -f1)
-        case "$pwad_names" in
-            sigil2.wad*)                   choice=$(payload_choice sigil2); pwad_opt="-merge" ;;
-            "sigil.wad"$'\n'"sigil-compat.wad") choice=$(payload_choice sigil-both) ;;
-            sigil.wad)                     choice=$(payload_choice sigil-e5) ;;
-            sigil-compat.wad)              choice=$(payload_choice sigil-e3) ;;
-            *)                             choice=$(payload_choice plain "$pwad_names" "$hint") ;;
-        esac
-    fi
-    
-    # WAD files of an earlier install that this one does not use
-    local old
-    for old in "$payload_dir"/*.wad "$payload_dir"/*.WAD; do
-        [ -e "$old" ] || [ -L "$old" ] || continue
-        file=$(basename "$old")
-        if [ "$file" != "$iwad_basename" ] && ! echo "$pwad_names" | grep -qxF "$file"; then
-            rm -f "$old"
-            log_info "$name: removed $file (not used any more)"
-        fi
+# What an older install left on the Pager, into the DOOM payload: run there.
+tidy_script() {
+cat <<'REMOTE'
+G=/root/payloads/user/games
+D=$G/doom
+mkdir -p $D/wads $D/saves || exit 1
+
+# a WAD of a payload of its own into wads/, unless one of that name is there
+wad() {
+    [ -f "$G/$1" ] && [ ! -L "$G/$1" ] || return 0
+    if [ -e "$D/wads/$2" ]; then return 0; fi
+    mv "$G/$1" "$D/wads/$2" && echo "    $2: moved from ${1%/*}"
+}
+wad doom-registered/doom.wad doom.wad
+wad doom2/doom2.wad doom2.wad
+wad doom-tnt/tnt.wad tnt.wad
+wad doom-plutonia/plutonia.wad plutonia.wad
+wad doom-sigil/sigil.wad sigil.wad
+wad doom-sigil2/sigil2.wad sigil2.wad
+wad doom2-nerve/nerve.wad nerve.wad
+wad doom2-master/masterlevels.wad masterlevels.wad
+
+# the games saved there, into that game's folder under saves/
+saves() {
+    [ -d "$G/$1" ] || return 0
+    for f in "$G/$1"/*; do
+        [ -f "$f" ] || continue
+        mkdir -p "$D/saves/$2"
+        [ -e "$D/saves/$2/${f##*/}" ] || { mv "$f" "$D/saves/$2/" && echo "    saves/$2/${f##*/}: moved from ${1%%/*}"; }
     done
-    
-    # The engine is the base doom payload's, on the Pager
-    ln -sfn ../doom/doomgeneric "$payload_dir/doomgeneric"
-    
-    # Handle IWAD: symlink to base payloads to save space, or copy if this IS the base
-    if [ "$iwad_basename" = "doom.wad" ] && [ "$name" != "doom-registered" ]; then
-        # Symlink to doom-registered payload
-        ln -sfn ../doom-registered/doom.wad "$payload_dir/doom.wad"
-    elif [ "$iwad_basename" = "doom2.wad" ] && [ "$name" != "doom2" ]; then
-        # Symlink to doom2 payload
-        ln -sfn ../doom2/doom2.wad "$payload_dir/doom2.wad"
-    else
-        # This is a base payload or unique IWAD - copy the file
-        copy_if_changed "$iwad_path" "$payload_dir/$iwad_basename"
+}
+saves doom-registered/.savegame doom
+saves doom2/.savegame doom2
+saves doom-tnt/.savegame tnt
+saves doom-plutonia/.savegame plutonia
+saves doom-sigil/.savegame sigil
+saves doom-sigil2/.savegame-episode6 sigil2
+saves doom2-nerve/.savegame nerve
+saves doom2-master/.savegame masterlevels
+# (a game saved from the deathmatch payload: kept, though nothing loads it)
+saves doom-deathmatch/.savegame deathmatch
+
+# who one was in deathmatch
+[ -f $G/doom-deathmatch/server.conf ] && [ ! -e $D/server.conf ] \
+    && mv $G/doom-deathmatch/server.conf $D/server.conf && echo "    server.conf: moved from doom-deathmatch"
+
+# The payloads themselves, when they are the ones this script or the
+# release made, and no WAD and no saved game is left in them
+for d in doom-registered doom2 doom-tnt doom-plutonia doom-sigil doom-sigil2 doom2-nerve doom2-master doom-deathmatch; do
+    old="/root/payloads/user/games/${d:?}"
+    [ -f "$old/payload.sh" ] || continue
+    grep -q "Generated by install-wads.sh\|^# Title: DOOM Deathmatch" "$old/payload.sh" || continue
+    left=$(find "$old" -type f \( -iname '*.wad' -o -name '*.dsg' \) ! -iname '*compat*' | head -1)
+    if [ -n "$left" ]; then
+        echo "    $d: kept, there is still $left in it"
+        continue
     fi
-    
-    # PWAD files (these are unique per payload)
-    while read -r file how src; do
-        [ -n "$file" ] || continue
-        if [ "$how" = convert ]; then
-            local tmp="$payload_dir/.$file.new"
-            if ! python3 "$SCRIPT_DIR/tools/make-sigil2-compat.py" "$src" "$tmp" >/dev/null; then
-                rm -f "$tmp"
-                log_error "$name: could not convert $(basename "$src")"
-                return 1
-            fi
-            copy_if_changed "$tmp" "$payload_dir/$file"
-            rm -f "$tmp"
-        else
-            copy_if_changed "$src" "$payload_dir/$file"
-        fi
-    done <<< "$parts"
-    
-    # Generate payload.sh. With an add-on, its first part sets PWAD, HINT
-    # and SAVES (payload_choice); these two lines of it use them.
-    local check_wads="\"$iwad_basename\"" load=""
-    if [ -n "$pwad" ]; then
-        check_wads+=' "$PWAD"'
-        load=" $pwad_opt \"\$PAYLOAD_DIR/\$PWAD\" \${SAVES:+-savedir \"\$PAYLOAD_DIR/\$SAVES\"}"
-    fi
-    {
-        cat << PAYLOAD
-#!/bin/bash
-# Title: $title
-# Description: $desc
-# Author: @lmacken
-# Version: 2.0
-# Category: Games
-#
-# Generated by install-wads.sh. The engine is the base DOOM payload's
-# (../doom/doomgeneric); games saved here are kept here, in .savegame/.
-
-PAYLOAD_DIR="/root/payloads/user/games/$name"
-
-cd "\$PAYLOAD_DIR" || { LOG red "ERROR: \$PAYLOAD_DIR not found"; exit 1; }
-[ -f ./doomgeneric ] || { LOG red "ERROR: doomgeneric not found (is the DOOM payload installed?)"; exit 1; }
-chmod +x ./doomgeneric
-
-${choice:-HINT=\"$hint\"}
-
-for wad in $check_wads; do
-    [ -f "\$wad" ] || { LOG red "ERROR: \$wad not found"; exit 1; }
+    rm -rf "/root/payloads/user/games/${d:?}" && echo "    $d: its payload is gone, the DOOM payload lists it"
 done
-
-LOG "$title
-\${HINT:+
-\$HINT
-}
-D-pad=Move  Red=Fire  Power=Weapon
-Green+Up=Use  Green+L/R=Strafe
-Green+Pwr=Save  Red+Pwr=Load
-Red+Green=Menu
-
-Press any button to start..."
-WAIT_FOR_INPUT >/dev/null 2>&1
-LOG "Loading $title..."
-
-PAYLOAD
-        pager_payload_takeover
-        cat << PAYLOAD
-
-# (extras.cfg: what is changed on the "Pager extras" page of the Options
-# menu, kept in one place for every DOOM payload)
-./doomgeneric -iwad "\$PAYLOAD_DIR/$iwad_basename"$load -features /root/payloads/user/games/doom/extras.cfg >/tmp/doom.log 2>&1
-# restore, above, runs as the script ends
-exit 0
-PAYLOAD
-    } > "$payload_dir/payload.sh"
-    
-    chmod +x "$payload_dir/payload.sh"
-    
-    # Create SHA256SUMS
-    (cd "$payload_dir" && sha256sum *.wad *.WAD payload.sh 2>/dev/null > SHA256SUMS) || true
-    
-    log_ok "Created: $name"
+true
+REMOTE
 }
 
-# Install all available configurations
-cmd_install() {
-    echo "=== Installing WAD Payloads ==="
-    echo ""
-    
-    local installed=0
-    local skipped=0
-    local failed=0
-    local config
-    
-    while read -r config; do
-        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
-        
-        # Skip base doom payloads (handled by build.sh)
-        if [ "$name" = "doom" ] || [ "$name" = "doom-deathmatch" ]; then
-            continue
-        fi
-        
-        # Check if WADs exist
-        local iwad_path
-        iwad_path=$(find_wad "$iwad") || true
-        local can_install=true
-        
-        if [ -z "$iwad_path" ]; then
-            can_install=false
-        fi
-        
-        if [ -n "$pwad" ]; then
-            local parts problem
-            parts=$(pwad_parts "$pwad")
-            if [ -z "$parts" ]; then
-                can_install=false
-            else
-                problem=$(pwad_problem "$pwad")
-                if [ -n "$problem" ]; then
-                    log_warn "$name: $pwad: $problem"
-                    can_install=false
-                elif echo "$parts" | grep -q " convert " && ! command -v python3 >/dev/null; then
-                    log_warn "$name: python3 is needed to convert $pwad"
-                    can_install=false
-                fi
-            fi
-        fi
-        
-        if $can_install; then
-            if create_payload "$name" "$iwad" "$pwad" "$title" "$desc" "$hint"; then
-                ((installed++)) || true
-            else
-                ((failed++)) || true
-            fi
-        else
-            ((skipped++)) || true
-        fi
-    done < <(ordered_configs)
-    
-    echo ""
-    echo "Installed: $installed payload(s)"
-    [ "$skipped" -gt 0 ] && echo "Skipped: $skipped (missing or unusable WADs: see '$0 list')"
-    [ "$failed" -gt 0 ] && { echo "Failed: $failed"; exit 1; }
-    echo ""
-    echo "To deploy to Pager: $0 deploy"
-}
-
-# deploy_file NAME LOCAL-PATH REMOTE-DIR LISTING: one file of a payload.
-# LISTING is what is in REMOTE-DIR already ("<sha256>  <name>" a line).
-# Says what it did; fails when the copy on the Pager is not the file.
-deploy_file() {
-    local file="$1" src="$2" dest="$3" listing="$4"
-    local sum mode=644
-    sum=$(get_sha256 "$src")
-    [ -x "$src" ] && mode=755
-    if echo "$listing" | grep -qxF "$sum  $file"; then
-        echo "    $file: unchanged"
-        return 0
-    fi
-    if ! pager_put "$PAGER" "$src" "$dest/$file" "$mode"; then
-        log_error "$file: copy failed"
-        return 1
-    fi
-    if [ "$($PAGER_SSH -n "$PAGER" "sha256sum '$dest/$file'" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
-        log_error "$file: the copy on the Pager is not the same as the file here"
-        return 1
-    fi
-    echo "    $file: copied ($(format_size "$(stat -c%s "$src")"))"
-    return 2
-}
-
-# How a payload will play with the engine that is on the Pager. KNOWS: the
-# words found in that engine's file, a line each (see pwad_parts).
-deploy_note() {
-    local name="$1" dir="$2" knows="$3"
-    case "$name" in
-        doom-sigil)
-            if [ -e "$dir/sigil.wad" ] && echo "$knows" | grep -qxF "SIGIL: Episode 5"; then
-                echo "    with the engine there: Episode 5"
-            elif [ -e "$dir/sigil-compat.wad" ]; then
-                echo "    with the engine there: in the place of Episode 3"
-            else
-                log_warn "$name: the engine on the Pager is too old for SIGIL as Episode 5, and the payload will say so. Install a newer DOOM payload, or put SIGIL_COMPAT into $WADS_DIR as well."
-            fi
-            ;;
-        doom-sigil2)
-            if echo "$knows" | grep -qxF "SIGIL II: Episode 6"; then
-                echo "    with the engine there: Episode 6"
-            else
-                echo "    with the engine there (an older one): in the place of Episode 1"
-            fi
-            ;;
-        doom2-master)
-            # (the order of its maps, their names, skies and music, the
-            # secret level and the ending are in the WAD's UMAPINFO lump)
-            if echo "$knows" | grep -qxF "UMAPINFO: "; then
-                echo "    with the engine there: a game of its own"
-            else
-                echo "    with the engine there (an older one): as maps 1-21 of DOOM II, with its names and its rules between maps"
-            fi
-            ;;
-        doom2-nerve)
-            if echo "$knows" | grep -qxF "No Rest For The Living"; then
-                echo "    with the engine there: a game of its own"
-            else
-                echo "    with the engine there (an older one): as maps 1-9 of DOOM II, with its rules between maps"
-            fi
-            ;;
-    esac
-}
-
-# Deploy to Pager
 cmd_deploy() {
-    echo "=== Deploying WAD Payloads to Pager ==="
-    echo ""
-    
-    if ! pager_reachable "$PAGER"; then
-        log_error "Cannot connect to $PAGER"
-        echo "Make sure the Pager is connected and accessible."
-        exit 1
-    fi
+    local line file rest name desc listing sum failed=0 copied=0 same=0
+    pager_reachable "$PAGER" || { log_error "cannot reach $PAGER"; return 1; }
     if pager_busy "$PAGER"; then
-        log_error "DOOM is running on the Pager, or one of its payloads is open"
-        echo "Quit it first: its files would be replaced under it."
-        exit 1
+        log_error "DOOM is running on the Pager: quit it first"
+        return 1
     fi
-    if ! $PAGER_SSH -n "$PAGER" "[ -f $PAGER_DEST/doom/doomgeneric ]"; then
-        log_error "The DOOM payload is not on the Pager ($PAGER_DEST/doom/doomgeneric)"
-        echo "The WAD payloads run its engine: install it first."
-        exit 1
-    fi
+    $PAGER_SSH -n "$PAGER" "[ -f $DOOM_DEST/payload.sh ]" \
+        || { log_error "the DOOM payload is not on the Pager: ./build.sh deploy puts it there"; return 1; }
 
-    # What that engine knows: the payloads look for the same words when they start
-    local knows
-    knows=$($PAGER_SSH -n "$PAGER" "for w in 'SIGIL: Episode 5' 'SIGIL II: Episode 6' 'No Rest For The Living' 'UMAPINFO: '; do grep -q \"\$w\" $PAGER_DEST/doom/doomgeneric && echo \"\$w\"; done; true")
-    
-    local deployed=0
-    local copied=0
-    local failed=0
-    local config
-    
-    while read -r config; do
-        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
-        local payload_dir="$PAYLOADS_DIR/$name"
-        local dest="$PAGER_DEST/$name"
-        
-        # Skip if not installed locally
-        [ -f "$payload_dir/payload.sh" ] || continue
-        
-        log_info "Deploying $name..."
-        
-        # What is there already: a checksum for each file, "link <name> <target>" for each link
-        local listing
-        if ! listing=$($PAGER_SSH -n "$PAGER" "mkdir -p '$dest' && cd '$dest' && for f in * .[!.]*; do if [ -L \"\$f\" ]; then echo \"link \$f \$(readlink \"\$f\")\"; elif [ -f \"\$f\" ]; then sha256sum \"\$f\"; fi; done"); then
-            log_error "$name: cannot read $dest on the Pager"
-            ((failed++)) || true
-            continue
-        fi
-        
-        # Everything of the payload: files are copied when they differ, links made again
-        local bad=0
-        local path file
-        for path in "$payload_dir"/*.wad "$payload_dir"/*.WAD "$payload_dir/doomgeneric" \
-                    "$payload_dir/SHA256SUMS" "$payload_dir/payload.sh"; do
-            [ -e "$path" ] || [ -L "$path" ] || continue
-            file=$(basename "$path")
-            if [ -L "$path" ]; then
-                local target
-                target=$(readlink "$path")
-                if echo "$listing" | grep -qxF "link $file $target"; then
-                    echo "    $file: unchanged (link to $target)"
-                elif $PAGER_SSH -n "$PAGER" "cd '$dest' && rm -f '$file' && ln -s '$target' '$file'"; then
-                    echo "    $file: linked to $target"
-                else
-                    log_error "$file: could not make the link"
-                    bad=1
-                fi
-                # a link has to lead somewhere
-                if ! $PAGER_SSH -n "$PAGER" "[ -f '$dest/$file' ]"; then
-                    log_error "$file: $target is not on the Pager"
-                    bad=1
-                fi
-            else
-                deploy_file "$file" "$path" "$dest" "$listing"
-                case $? in
-                    0) ;;
-                    2) ((copied++)) || true ;;
-                    *) bad=1 ;;
-                esac
-            fi
-        done
-        
-        # WAD files there that the payload does not use (an earlier install's)
-        local stale
-        stale=$(echo "$listing" | sed -n 's/^[0-9a-f]\{64\}  \(.*\.[wW][aA][dD]\)$/\1/p' | while read -r file; do
-            [ -e "$payload_dir/$file" ] || echo "$file"
-        done)
-        [ -n "$stale" ] && log_warn "$name: not used and left on the Pager: $(echo $stale)"
-        
-        if [ "$bad" = 0 ]; then
-            log_ok "Deployed $name"
-            deploy_note "$name" "$payload_dir" "$knows"
-            ((deployed++)) || true
+    echo "An older install, if there is one:"
+    tidy_script | $PAGER_SSH "$PAGER" sh || { log_error "could not tidy up on the Pager"; return 1; }
+
+    echo "wads/ on the Pager:"
+    listing=$(pager_listing "$PAGER" "$DOOM_DEST/wads") || { log_error "cannot read $DOOM_DEST/wads"; return 1; }
+    while IFS= read -r line; do
+        file=${line%%|*}; rest=${line#*|}; name=${rest%%|*}; desc=${rest#*|}
+        [ -n "$name" ] || continue
+        sum=$(get_sha256 "$file")
+        if echo "$listing" | grep -qxF "$sum  $name"; then
+            echo "    $name: unchanged"
+            same=$((same + 1))
+        elif pager_put "$PAGER" "$file" "$DOOM_DEST/wads/$name" 644 \
+             && [ "$($PAGER_SSH -n "$PAGER" "sha256sum '$DOOM_DEST/wads/$name'" 2>/dev/null | cut -d' ' -f1)" = "$sum" ]; then
+            echo "    $name: copied ($(format_size "$(stat -c%s "$file")"))  $desc"
+            copied=$((copied + 1))
         else
-            log_error "$name is not complete on the Pager"
-            ((failed++)) || true
+            log_error "$name: the copy failed, or is not the file that is here"
+            failed=$((failed + 1))
         fi
-    done < <(ordered_configs)
-    
-    echo ""
-    echo "Deployed $deployed payload(s) to $PAGER ($copied file(s) copied)"
-    if [ "$failed" -gt 0 ]; then
-        log_error "$failed payload(s) failed"
-        exit 1
-    fi
-    echo ""
-    echo "New games should appear in: Payloads > User > Games"
+    done < <(wad_plan)
+
+    [ $failed = 0 ] || { log_error "$failed WAD(s) did not get there"; return 1; }
+    log_ok "$copied copied, $same there already. They are in the DOOM payload's list: Payloads > Games > DOOM"
 }
-
-# Clean up generated payloads
-cmd_clean() {
-    echo "=== Cleaning WAD Payloads ==="
-    echo ""
-    
-    local cleaned=0
-    local config
-    
-    for config in "${WAD_CONFIGS[@]}"; do
-        IFS='|' read -r name iwad pwad title desc hint <<< "$config"
-        local payload_dir="$PAYLOADS_DIR/$name"
-        
-        # Don't clean base doom payloads
-        if [ "$name" = "doom" ] || [ "$name" = "doom-deathmatch" ]; then
-            continue
-        fi
-        
-        if [ -d "$payload_dir" ]; then
-            rm -rf "$payload_dir"
-            log_ok "Removed: $name"
-            ((cleaned++)) || true
-        fi
-    done
-    
-    echo ""
-    echo "Cleaned $cleaned payload(s)"
-}
-
-# ============================================================================
-# Main
-# ============================================================================
-
-# Create wads directory if it doesn't exist
-mkdir -p "$WADS_DIR"
 
 case "${1:-}" in
-    list)     cmd_list ;;
-    identify) cmd_identify ;;
-    install)  cmd_install ;;
-    deploy)   cmd_deploy ;;
-    clean)    cmd_clean ;;
-    -h|--help|help)
-        usage
-        ;;
-    "")
-        usage
-        echo ""
-        log_info "Run '$0 list' to see available configurations"
-        ;;
-    *)
-        log_error "Unknown command: $1"
-        echo ""
-        usage
-        exit 1
-        ;;
+    list)      cmd_list ;;
+    deploy)    cmd_deploy ;;
+    identify)  shift; cmd_identify "$@" ;;
+    install)   echo "There is nothing to make any more: ./install-wads.sh deploy copies the WADs to the Pager." ;;
+    *)         sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

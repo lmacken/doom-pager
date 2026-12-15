@@ -35,6 +35,7 @@ GROUPS = {
     "stress": "longer and rougher: every map, random input, odd frame pacing",
     "sound": "the sound module, rendered to files",
     "perf": "what a frame costs, in instructions",
+    "direct": "the view drawn straight into the panel's image (-direct): the same game, the same picture",
     "ext": "the demos of other IWADs, when wads/ has them",
     "wads": "what install-wads.sh installs: every map of every set (tests/run 'wads-*')",
 }
@@ -605,17 +606,23 @@ PAYLOADS = ROOT / "payloads/user/games"
 PAGER_COMMANDS = ("LOG", "WAIT_FOR_INPUT", "START_SPINNER", "STOP_SPINNER", "TEXT_PICKER",
                   "NUMBER_PICKER", "IP_PICKER")
 # what firmware 1.0.8, 1.1.2 and later added
-NEW_COMMANDS = ("ERROR_DIALOG", "UI_TAKEOVER", "UI_RELEASE", "PINEAPPLE_PINEAPD_STOP",
+NEW_COMMANDS = ("LIST_PICKER", "ERROR_DIALOG", "UI_TAKEOVER", "UI_RELEASE", "PINEAPPLE_PINEAPD_STOP",
                 "PINEAPPLE_PINEAPD_RESPAWN")
 SERVICES = ("php8-fpm", "nginx", "bluetoothd", "pineapplepager", "pineapd")
+DEATHMATCH = "Deathmatch (online)"
 
 
-def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopped=False):
+def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopped=False,
+                files=(), pick=None, cancel=False, last=None):
     """
     setup: a folder that is the Pager as a payload sees it. Every command
     and every service adds a line to calls.txt. takeover and game are the
     exit codes of UI_TAKEOVER and of the engine. stopped: the payload is
-    told to end while the game runs (as "stop payload" does).
+    told to end while the game runs (as "stop payload" does). files: other
+    WADs on the Pager, (path from the folder the payloads are in, IWAD or
+    PWAD, text inside). pick: what the list of games is answered with (as
+    it comes up, if nothing is said); cancel: it is backed out of. last:
+    the game that was played last.
     """
     def setup(out):
         def tool(path, body=""):
@@ -626,7 +633,16 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
         for d in ("bin", "initd", "home"):
             (out / d).mkdir()
         for name in PAGER_COMMANDS + (NEW_COMMANDS if firmware == "new" else ()):
-            tool(out / "bin" / name, f"exit {takeover}\n" if name == "UI_TAKEOVER" else "")
+            body = ""
+            if name == "UI_TAKEOVER":
+                body = f"exit {takeover}\n"
+            elif name == "LIST_PICKER":
+                # (the real one prints the option chosen: here what the case
+                # says for the list of games, otherwise the one it comes up with)
+                body = ("exit 1\n" if cancel else
+                        ('[ "$1" = DOOM ] && { echo "%s"; exit 0; }\n' % pick if pick else "")
+                        + 'echo "${@: -1}"\n')
+            tool(out / "bin" / name, body)
         for name in SERVICES:
             tool(out / "initd" / name)
         if engine:
@@ -634,14 +650,21 @@ def pager_stage(firmware="new", takeover=0, game=0, wad=True, engine=True, stopp
                  + f"echo 'the last line of the game log'\nexit {game}\n")
         if wad:
             (out / "home/doom1.wad").write_bytes(b"IWAD")
+        for path, kind, inside in files:
+            (out / path).parent.mkdir(parents=True, exist_ok=True)
+            (out / path).write_bytes(kind.encode() + inside.encode())
+        if last:
+            (out / "home/last-game").write_text(last + "\n")
     return setup
 
 
-def payload_calls(*expected, any_order=()):
+def payload_calls(*expected, any_order=(), engine=None):
     """
     The payload asked the Pager for exactly this, in this order (first
     words of the lines of calls.txt; a line may give the arguments too).
-    any_order: what it starts in the background at the end.
+    any_order: what it starts in the background at the end. engine: what
+    the engine was started with, word for word up to there ({out} is the
+    stage).
     """
     def check(run):
         # (what the payload starts in the background may still be on its way)
@@ -653,23 +676,34 @@ def payload_calls(*expected, any_order=()):
         tail = sorted(got[len(expected):])
         head = got[:len(expected)]
         ok = len(head) == len(expected) and all(g == e or g.startswith(e + " ") for g, e in zip(head, expected))
+        bad = []
         if not ok or tail != sorted(any_order):
-            return ["the payload asked for:  " + ", ".join(got),
+            bad += ["the payload asked for:  " + ", ".join(got),
                     "expected:  " + ", ".join(expected) + (" and then, in any order: " + ", ".join(sorted(any_order)) if any_order else "")]
+        if engine is not None:
+            want = "doomgeneric " + engine.format(out=run.dir)
+            if not any(g.startswith(want) for g in got):
+                bad += ["the engine was started as:  " + "; ".join(g for g in got if g.startswith("doomgeneric")),
+                        "expected:  " + want]
+        return bad
     return check
 
 
-def payload_case(name, doc, payload="doom", expect=(), any_order=(), **stage):
+def payload_case(name, doc, payload="doom", expect=(), any_order=(), engine=None, **stage):
     case(name, "payload", f"{PAYLOADS}/{payload}/payload.sh", program="script", end="quit", golden=False,
          hash=0, stats=False, timeout=60, env={"_PAYLOAD_HOME": "{out}/home", "INITD": "{out}/initd"},
-         setup=pager_stage(**stage), check=payload_calls(*expect, any_order=any_order), doc=doc)
+         setup=pager_stage(**stage), check=payload_calls(*expect, any_order=any_order, engine=engine), doc=doc)
 
 
-BEFORE = ("LOG DOOM", "WAIT_FOR_INPUT")
+# the picture the payload asks the engine for
+LOOK_ARGS = "-direct -truelight -translucent -brightmaps"
+BEFORE = ("LIST_PICKER DOOM DOOM (Shareware) " + DEATHMATCH + " DOOM (Shareware)", "LOG DOOM (Shareware)",
+          "WAIT_FOR_INPUT")
+SHAREWARE_GAME = "-iwad {out}/home/doom1.wad -features {out}/home/extras.cfg " + LOOK_ARGS
 payload_case("payload-ui", "firmware with UI_TAKEOVER: the screen is borrowed, the Pager's program stays",
              expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
                               "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
-             any_order=("bluetoothd start", "LOG DOOM exited."))
+             any_order=("bluetoothd start", "LOG DOOM exited."), engine=SHAREWARE_GAME)
 payload_case("payload-ui-error", "... and when the game stops with an error, the Pager shows its last words",
              game=255,
              expect=BEFORE + ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
@@ -687,19 +721,80 @@ payload_case("payload-ui-refused", "the Pager refuses the takeover: its program 
                               "pineapd stop", "doomgeneric -iwad"),
              any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
                         "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"))
-payload_case("payload-old", "firmware before 1.1.2: the Pager's program is stopped for the game and started after it",
+payload_case("payload-old", "firmware before 1.0.8: no list, the game played last; the Pager's program is stopped for it",
              firmware="old",
-             expect=BEFORE + ("START_SPINNER Loading DOOM...", "bluetoothd stop", "php8-fpm stop", "nginx stop",
-                              "pineapplepager stop", "pineapd stop", "doomgeneric -iwad"),
+             expect=("LOG DOOM (Shareware)", "WAIT_FOR_INPUT", "START_SPINNER Loading DOOM...", "bluetoothd stop",
+                     "php8-fpm stop", "nginx stop", "pineapplepager stop", "pineapd stop", "doomgeneric -iwad"),
              any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
-                        "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"))
+                        "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"), engine=SHAREWARE_GAME)
 payload_case("payload-no-wad", "no WAD: an error on the Pager's screen, and nothing is taken from the Pager",
              wad=False, expect=("LOG red ERROR: No .wad file found", "ERROR_DIALOG DOOM: No .wad file found"))
-payload_case("payload-deathmatch", "the deathmatch payload takes the screen and gives it back the same way",
-             payload="doom-deathmatch",
-             expect=("TEXT_PICKER", "NUMBER_PICKER", "bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP",
-                     "doomgeneric -iwad", "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE"),
-             any_order=("bluetoothd start", "LOG DOOM exited."))
+payload_case("payload-cancel", "the list of games is backed out of: nothing is started, nothing is taken",
+             cancel=True, expect=(BEFORE[0],))
+
+# Every WAD in the payload's wads/ folder is a game, in the list by its
+# name if it is one everybody knows and by its file's name otherwise; each
+# has a folder of saves of its own.
+WADS = (("home/wads/doom.wad", "IWAD", ""), ("home/wads/DOOM2.WAD", "IWAD", ""),
+        ("home/wads/SIGIL_V1_23.wad", "PWAD", "E5M1"), ("home/wads/sigil2.wad", "PWAD", "E6M1"),
+        ("home/wads/nerve.wad", "PWAD", "MAP01"), ("home/wads/plutonia.wad", "IWAD", ""),
+        ("home/wads/sigil-compat.wad", "PWAD", "E3M1"))
+ALL_GAMES = ("DOOM (Shareware)", "The Ultimate DOOM", "SIGIL", "SIGIL II", "DOOM II",
+             "No Rest for the Living", "Plutonia", DEATHMATCH)
+LIST_ALL = "LIST_PICKER DOOM " + " ".join(ALL_GAMES)
+AFTER_UI = ("bluetoothd stop", "UI_TAKEOVER", "PINEAPPLE_PINEAPD_STOP", "doomgeneric -iwad",
+            "PINEAPPLE_PINEAPD_RESPAWN on", "UI_RELEASE")
+payload_case("payload-pick", "every game in wads/ is in the list, by whatever case its file is named; Plutonia is picked",
+             files=WADS, pick="Plutonia",
+             expect=(LIST_ALL + " DOOM (Shareware)", "LOG Plutonia", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/plutonia.wad -savedir {out}/home/saves/plutonia "
+                    "-features {out}/home/extras.cfg " + LOOK_ARGS)
+payload_case("payload-pick-addon", "an add-on: its game's WAD and its own, and saves of its own",
+             files=WADS, pick="SIGIL II",
+             expect=(LIST_ALL + " DOOM (Shareware)", "LOG SIGIL II", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/doom.wad -merge {out}/home/wads/sigil2.wad "
+                    "-savedir {out}/home/saves/sigil2 -features {out}/home/extras.cfg " + LOOK_ARGS)
+payload_case("payload-last", "the game played last is the one the list comes up with",
+             files=WADS, last="No Rest for the Living",
+             expect=(LIST_ALL + " No Rest for the Living", "LOG No Rest for the Living", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/DOOM2.WAD -file {out}/home/wads/nerve.wad -savedir {out}/home/saves/nerve -features")
+# A WAD nobody has heard of: by itself if it is an IWAD, otherwise on the
+# game its maps are for.
+UNKNOWN = (("home/wads/doom2.wad", "IWAD", ""), ("home/wads/Eviternity.wad", "PWAD", "xxMAP01xx"),
+           ("home/wads/freedoom2.wad", "IWAD", ""), ("home/wads/dtwid.wad", "PWAD", "xxE1M1xx"))
+LIST_UNKNOWN = ("LIST_PICKER DOOM DOOM (Shareware) DOOM II Eviternity dtwid freedoom2 " + DEATHMATCH
+                + " DOOM (Shareware)")
+payload_case("payload-any-wad", "a WAD nobody has heard of, with maps for DOOM II: on doom2.wad, saves of its own",
+             files=UNKNOWN, pick="Eviternity",
+             expect=(LIST_UNKNOWN, "LOG Eviternity", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/doom2.wad -file {out}/home/wads/Eviternity.wad "
+                    "-savedir {out}/home/saves/eviternity -features {out}/home/extras.cfg " + LOOK_ARGS)
+payload_case("payload-any-wad-doom", "... with maps for DOOM and no doom.wad here: on the shareware game",
+             files=UNKNOWN, pick="dtwid",
+             expect=(LIST_UNKNOWN, "LOG dtwid", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/doom1.wad -file {out}/home/wads/dtwid.wad -savedir {out}/home/saves/dtwid -features")
+payload_case("payload-any-iwad", "... a game of its own",
+             files=UNKNOWN, pick="freedoom2",
+             expect=(LIST_UNKNOWN, "LOG freedoom2", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/wads/freedoom2.wad -savedir {out}/home/saves/freedoom2 -features")
+payload_case("payload-needs", "a WAD whose game is not here is in the list all the same, and says what it needs",
+             files=(("home/wads/Eviternity.wad", "PWAD", "xxMAP01xx"),), pick="Eviternity",
+             expect=("LIST_PICKER DOOM DOOM (Shareware) Eviternity " + DEATHMATCH + " DOOM (Shareware)",
+                     "LOG red ERROR: Eviternity needs doom2.wad, which is not in wads/",
+                     "ERROR_DIALOG DOOM: Eviternity needs doom2.wad, which is not in wads/"))
+payload_case("payload-deathmatch", "deathmatch, from the same list: who, how to find the others, then as any game",
+             pick=DEATHMATCH,
+             expect=(BEFORE[0], "TEXT_PICKER Player Name Pager",
+                     "LIST_PICKER Deathmatch Find a match Browse servers Direct connect Find a match") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."),
+             engine="-iwad {out}/home/doom1.wad -name Pager -warp 1 1 -altdeath -skill 3 -nomonsters "
+                    "-features {out}/home/extras.cfg -timer 10 -automatch " + LOOK_ARGS)
 
 
 def payload_block(run):
@@ -1380,3 +1475,91 @@ for name, load, pwad, episode in (("sigil-e5", SIGIL_AS_E5, SIGIL_E5, 5),
              check=visited(1, episode=episode),
              doc=f"New Game, fifth entry: Episode {episode}"
                  + (" (UMAPINFO not read)" if plain else ""))
+
+
+# --------------------------------------------------------------------------
+# The view drawn straight into the panel's image (-direct)
+# --------------------------------------------------------------------------
+# With -direct a frame of a level is drawn 16 bits a pixel into the image
+# the panel is sent, instead of into the game's 8-bit screen and from there.
+# It has to be the same game and, frame for frame, the same picture. So
+# these are twins of cases above, with their keys and their checks, and no
+# references of their own: every picture the twin shows is folded into its
+# checksum, and the checksums have to be the other case's.
+
+import dataclasses
+
+
+def twin(name, prefix, option, doc, **kw):
+    c = next(c for c in CASES if c.name == name)
+    kw.setdefault("same_sim", name)
+    kw.setdefault("keyframes", ())
+    kw.setdefault("golden", False)
+    CASES.append(dataclasses.replace(c, name=f"{prefix}-{name}", group="direct",
+                                     args=f"{c.args} {option}", doc=doc, **kw))
+
+
+twin("demo2", "direct", "-direct", "DEMO2 drawn into the panel's image: every frame as without",
+     same_pix="demo2")
+twin("menus", "direct", "-direct", "... every menu over it, the help screens", same_pix="menus")
+twin("views", "direct", "-direct",
+     "... screen sizes and low detail, which are drawn the old way, and back", same_pix="views")
+twin("automap", "direct", "-direct", "... the automap, drawn the old way, and back", same_pix="automap")
+twin("autosave-stale", "direct", "-direct",
+     "... a level left for another: every frame of the melt, the old screen from the image",
+     same_pix="autosave-stale")
+twin("statusbar-menu", "direct", "-direct",
+     "... the status bar switched on (the old way) and off again", same_pix="statusbar-menu")
+twin("music-menu", "direct", "-direct", "... the Pager extras page over it", same_pix="music-menu")
+# A spectre darkens the picture behind it through a light map, by palette
+# entry. The image holds colours, and where two entries of the palette are
+# one colour on the panel the way back takes the lower: a few pixels of a
+# spectre can come out a shade apart. DEMO1 and DEMO3 have spectres, so
+# these two have references of their own (checked against the frames
+# without -direct when they were made: 132 pixels at most in a frame).
+twin("demo1", "direct", "-direct", "DEMO1 drawn into the panel's image: the same game",
+     golden=True, keyframes=(420, 2862))
+twin("demo3", "direct", "-direct", "DEMO3 drawn into the panel's image: the same game",
+     golden=True, keyframes=(180, 350))
+# Keys at random for 3000 tics on a level: menus, the map, deaths and
+# restarts in any order. The game must not notice how it is drawn.
+for n in (2, 5):
+    twin(f"monkey-e1m{n}", "direct", "-direct", f"random keys on E1M{n}: the same game as without")
+twin("monkey-extras", "direct", "-direct", "... with the Pager extras on")
+
+# -truelight: the light levels worked out in the panel's colours instead of
+# taken from COLORMAP, 64 of them, floors lit two units of distance at a
+# time, every other pixel rounded the other way. Another picture by design,
+# so references of its own; the game must be the same.
+twin("demo3", "truelight", "-direct -truelight",
+     "DEMO3 with light levels in true colour: the same game", golden=True, keyframes=(180, 350, 1040))
+twin("demo2", "truelight", "-direct -truelight",
+     "DEMO2 with light levels in true colour (the sky, outdoors)", golden=True, keyframes=(1867,))
+twin("autosave-stale", "truelight", "-direct -truelight",
+     "... a level left for another: the melt between two pictures that are not the palette's",
+     golden=True, keyframes=(85,))
+twin("demo3", "truelight32", "-direct -truelight -lightlevels 32 -nolightdither",
+     "... with DOOM's 32 levels and no dither", golden=True, keyframes=(350,))
+# What a picture of colours allows besides: fireballs, plasma, puffs and
+# explosions see-through (-translucent), and the lit parts of wall textures
+# bright in a dark room (-brightmaps). Tic 200 of DEMO3 has two fireballs
+# in the air, tic 450 a shot hitting a wall.
+LOOKS = "-direct -truelight -translucent -brightmaps"
+twin("demo3", "looks", LOOKS, "DEMO3 with all of it on: the same game", golden=True,
+     keyframes=(200, 350, 450))
+twin("demo1", "looks", LOOKS, "DEMO1 with all of it on: the same game", golden=True,
+     keyframes=(420, 2862))
+twin("monkey-e1m5", "looks", LOOKS, "random keys on E1M5 with all of it on: the same game as without")
+# Colour tuning for the panel reaches every colour shown, on either path
+twin("demo3", "tuned", "-saturation 130 -panelgamma 120",
+     "DEMO3 with more saturation and a lifted middle, the 8-bit path", golden=True, keyframes=(350,))
+twin("demo3", "tuned-looks", LOOKS + " -saturation 130 -panelgamma 120",
+     "... and drawn in colours", golden=True, keyframes=(350,))
+
+case("perf-direct", "perf", "-timedemo demo3 -direct", end="demo", hash=0, stats=False,
+     perf="insn", doc="... drawn into the panel's image")
+case("perf-direct-cache", "perf", "-timedemo demo3 -direct", end="demo", hash=0, stats=False,
+     perf="cache", doc="... with cache misses modelled")
+case("perf-looks", "perf", "-timedemo demo3 " + LOOKS, end="demo", hash=0, stats=False,
+     perf="insn", doc="... with true-colour light, translucency and brightmaps")
+

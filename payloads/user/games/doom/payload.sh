@@ -1,15 +1,31 @@
 #!/bin/bash
 # Title: DOOM
-# Description: The classic 1993 FPS, optimized for Pager
+# Description: DOOM for the Pager: every WAD that is on it, and deathmatch
 # Author: @lmacken
 # Version: 7.0
 # Category: Games
 
+# One payload for all of it. Every WAD in its wads/ folder is a game
+# (install-wads.sh puts them there; a WAD copied there by hand counts just
+# as well, whether anybody has heard of it or not). It asks which one to
+# play (LIST_PICKER, firmware 1.0.8 and later; without it, the game played
+# last), and starts the engine on that one.
+#
 # Where this payload lives: the firmware says (1.0.9 and later), and it is
 # installed here
 PAYLOAD_DIR="/root/payloads/user/games/doom"
 [ -n "$_PAYLOAD_HOME" ] && [ -f "$_PAYLOAD_HOME/doomgeneric" ] && PAYLOAD_DIR="$_PAYLOAD_HOME"
 GAME_LOG="${TMPDIR:-/tmp}/doom.log"
+ENGINE="$PAYLOAD_DIR/doomgeneric"
+# What is changed on the game's "Pager extras" page (Options) is kept
+# here, for every game.
+EXTRAS="$PAYLOAD_DIR/extras.cfg"
+
+# The picture: the view drawn straight into the panel's image, in the
+# panel's own colours, with 64 light levels where DOOM has 32, fireballs
+# and explosions see-through, and the lit parts of walls bright in the
+# dark. Take the options out, last first, for DOOM's own picture.
+LOOK="-direct -truelight -translucent -brightmaps"
 
 # Something is missing: a dialog where the firmware has one (1.0.8 and
 # later), and a line in the payload's log in any case
@@ -20,15 +36,184 @@ fail() {
 }
 
 cd "$PAYLOAD_DIR" || fail "$PAYLOAD_DIR not found"
-[ -f "./doomgeneric" ] || fail "doomgeneric not found"
-chmod +x ./doomgeneric
+[ -f "$ENGINE" ] || fail "doomgeneric not found"
+chmod +x "$ENGINE"
 
-# Find any WAD file
-WAD_FILE=$(ls "$PAYLOAD_DIR"/*.wad 2>/dev/null | head -1)
-[ -n "$WAD_FILE" ] || fail "No .wad file found"
+# ---- the games that are here ---------------------------------------------
 
-# Display controls (single LOG for faster rendering)
-LOG "DOOM
+# The WADs: the shareware one beside the engine, and whatever is in wads/
+WADS=()
+for W in "$PAYLOAD_DIR"/*.[wW][aA][dD] "$PAYLOAD_DIR"/wads/*.[wW][aA][dD] "$PAYLOAD_DIR"/WADS/*.[wW][aA][dD]; do
+    [ -f "$W" ] && WADS+=("$W")
+done
+
+# lower NAME: a file's name without its folder, in small letters
+lower() { basename "$1" | tr 'A-Z' 'a-z'; }
+
+# find_wad NAME...: the first of these (small letters) that is here, by
+# whatever case its name is written in
+find_wad() {
+    local name w
+    for name in "$@"; do
+        for w in "${WADS[@]}"; do
+            [ "$(lower "$w")" = "$name" ] && { echo "$w"; return 0; }
+        done
+    done
+    return 1
+}
+
+LABELS=(); IWADS=(); FLAGS=(); PWADS=()
+
+# add_game LABEL IWAD [-file|-merge PWAD]
+add_game() {
+    LABELS+=("$1"); IWADS+=("$2"); FLAGS+=("$3"); PWADS+=("$4")
+}
+
+# The games everybody knows, by their names and in their order
+SHAREWARE=$(find_wad doom1.wad) && add_game "DOOM (Shareware)" "$SHAREWARE"
+ULTIMATE=$(find_wad doom.wad doomu.wad) && add_game "The Ultimate DOOM" "$ULTIMATE"
+SIGIL=$(find_wad sigil.wad sigil_v1_23.wad sigil_v1_21.wad sigil_v1_2.wad)
+SIGIL2=$(find_wad sigil2.wad sigil_ii_v1_0.wad sigil_ii_v1_1.wad)
+# (both an episode of their own in New Game: the engine knows them)
+[ -n "$ULTIMATE" ] && [ -n "$SIGIL" ] && add_game "SIGIL" "$ULTIMATE" -file "$SIGIL"
+[ -n "$ULTIMATE" ] && [ -n "$SIGIL2" ] && add_game "SIGIL II" "$ULTIMATE" -merge "$SIGIL2"
+DOOM2=$(find_wad doom2.wad) && add_game "DOOM II" "$DOOM2"
+NERVE=$(find_wad nerve.wad)
+MASTER=$(find_wad masterlevels.wad)
+[ -n "$DOOM2" ] && [ -n "$NERVE" ] && add_game "No Rest for the Living" "$DOOM2" -file "$NERVE"
+[ -n "$DOOM2" ] && [ -n "$MASTER" ] && add_game "Master Levels" "$DOOM2" -file "$MASTER"
+TNT=$(find_wad tnt.wad) && add_game "TNT: Evilution" "$TNT"
+PLUTONIA=$(find_wad plutonia.wad) && add_game "Plutonia" "$PLUTONIA"
+
+# Every other WAD, under its file's name: a game of its own if it is one
+# (IWAD), otherwise on top of the game its maps are for (MAP01 and so on:
+# DOOM II; else DOOM). One whose game is not here is in the list all the
+# same, and says what it needs when it is picked.
+for W in "${WADS[@]}"; do
+    case "$W" in
+        "$SHAREWARE"|"$ULTIMATE"|"$SIGIL"|"$SIGIL2"|"$DOOM2"|"$NERVE"|"$MASTER"|"$TNT"|"$PLUTONIA") continue ;;
+    esac
+    # (a second copy of one of those; the copies of SIGIL made for engines
+    # that know four episodes)
+    case "$(lower "$W")" in
+        doom1.wad|doom.wad|doomu.wad|doom2.wad|tnt.wad|plutonia.wad|nerve.wad|masterlevels.wad) continue ;;
+        sigil.wad|sigil2.wad|sigil_v1_*.wad|sigil_ii_v1_*.wad|*compat*) continue ;;
+    esac
+    NAME=$(basename "$W"); NAME=${NAME%.*}
+    case "$(head -c 4 "$W")" in
+        IWAD) add_game "$NAME" "$W" ;;
+        PWAD) if grep -a -q "MAP01" "$W"; then
+                  add_game "$NAME" "${DOOM2:-needs doom2.wad}" -file "$W"
+              else
+                  add_game "$NAME" "${ULTIMATE:-${SHAREWARE:-needs doom.wad}}" -file "$W"
+              fi ;;
+    esac
+done
+
+[ ${#LABELS[@]} -gt 0 ] || fail "No .wad file found"
+
+# deathmatch is played on the shareware maps, which everybody has
+DEATHMATCH="Deathmatch (online)"
+[ -n "$SHAREWARE" ] && LABELS+=("$DEATHMATCH")
+
+# ---- which one -----------------------------------------------------------
+
+# the one played last comes up first
+LAST_FILE="$PAYLOAD_DIR/last-game"
+CHOICE=${LABELS[0]}
+LAST=$(cat "$LAST_FILE" 2>/dev/null)
+for L in "${LABELS[@]}"; do [ "$L" = "$LAST" ] && CHOICE=$L; done
+
+if [ ${#LABELS[@]} -gt 1 ] && command -v LIST_PICKER >/dev/null 2>&1; then
+    # (backed out of the list: nothing is started)
+    PICKED=$(LIST_PICKER "DOOM" "${LABELS[@]}" "$CHOICE") || exit 0
+    for L in "${LABELS[@]}"; do [ "$L" = "$PICKED" ] && CHOICE=$L; done
+fi
+echo "$CHOICE" > "$LAST_FILE" 2>/dev/null
+
+if [ "$CHOICE" = "$DEATHMATCH" ]; then
+    # ---- deathmatch: who, and how to find the others ----
+    CONFIG_FILE="$PAYLOAD_DIR/server.conf"
+    [ -f "$CONFIG_FILE" ] && source "$CONFIG_FILE"
+    : "${PLAYER_NAME:=Pager}"
+    : "${CONNECTION_MODE:=automatch}"
+    : "${SERVER_IP:=64.227.99.100}"
+    : "${SERVER_PORT:=2342}"
+    : "${MAP:=E1M1}"
+    : "${TIMELIMIT:=10}"
+
+    NEW=$(TEXT_PICKER "Player Name" "$PLAYER_NAME")
+    [ -n "$NEW" ] && PLAYER_NAME="$NEW"
+
+    if command -v LIST_PICKER >/dev/null 2>&1; then
+        case "$CONNECTION_MODE" in
+            browse) HOW="Browse servers" ;;
+            direct) HOW="Direct connect" ;;
+            *)      HOW="Find a match" ;;
+        esac
+        HOW=$(LIST_PICKER "Deathmatch" "Find a match" "Browse servers" "Direct connect" "$HOW") || exit 0
+    else
+        HOW=$(NUMBER_PICKER "1=Auto 2=Browse 3=Direct" "1")
+    fi
+    case "$HOW" in
+        2|"Browse servers") CONNECTION_MODE="browse" ;;
+        3|"Direct connect") CONNECTION_MODE="direct" ;;
+        *)                  CONNECTION_MODE="automatch" ;;
+    esac
+
+    if [ "$CONNECTION_MODE" = "direct" ]; then
+        NEW=$(IP_PICKER "Server IP" "$SERVER_IP")
+        [ -n "$NEW" ] && SERVER_IP="$NEW"
+    fi
+
+    cat > "$CONFIG_FILE" << EOF
+PLAYER_NAME="$PLAYER_NAME"
+CONNECTION_MODE="$CONNECTION_MODE"
+SERVER_IP="$SERVER_IP"
+SERVER_PORT="$SERVER_PORT"
+MAP="$MAP"
+TIMELIMIT="$TIMELIMIT"
+EOF
+
+    # Parse map (E1M4 -> 1 4)
+    EPISODE=$(echo "$MAP" | sed -n 's/^E\([0-9]\)M[0-9]$/\1/p')
+    MAP_NUM=$(echo "$MAP" | sed -n 's/^E[0-9]M\([0-9]\)$/\1/p')
+    [ -z "$EPISODE" ] && EPISODE=1
+    [ -z "$MAP_NUM" ] && MAP_NUM=1
+
+    # -altdeath: items respawn after 30 sec; -skill 3: normal damage
+    ARGS=(-iwad "$SHAREWARE" -name "$PLAYER_NAME" -warp "$EPISODE" "$MAP_NUM"
+          -altdeath -skill 3 -nomonsters -features "$EXTRAS")
+    [ "$TIMELIMIT" -gt 0 ] 2>/dev/null && ARGS+=(-timer "$TIMELIMIT")
+    case "$CONNECTION_MODE" in
+        browse) ARGS+=(-browse) ;;
+        direct) ARGS+=(-connect "$SERVER_IP:$SERVER_PORT") ;;
+        *)      ARGS+=(-automatch) ;;
+    esac
+    WAITING="Connecting..."
+else
+    # ---- a game: its WADs, and where its saves are kept ----
+    for N in "${!LABELS[@]}"; do [ "${LABELS[$N]}" = "$CHOICE" ] && break; done
+    IWAD=${IWADS[$N]}; PWAD=${PWADS[$N]}
+    case "$IWAD" in "needs "*) fail "$CHOICE $IWAD, which is not in wads/" ;; esac
+
+    # Every game has a folder of saves of its own under saves/; only the
+    # shareware game saves beside the engine, as it always has.
+    SAVES=
+    if [ "$IWAD" != "$SHAREWARE" ] || [ -n "$PWAD" ]; then
+        NAME=$(lower "${PWAD:-$IWAD}"); NAME=${NAME%.*}
+        SAVES="$PAYLOAD_DIR/saves/$NAME"
+        mkdir -p "$SAVES"
+    fi
+
+    ARGS=(-iwad "$IWAD")
+    [ -n "$PWAD" ] && ARGS+=("${FLAGS[$N]}" "$PWAD")
+    [ -n "$SAVES" ] && ARGS+=(-savedir "$SAVES")
+    ARGS+=(-features "$EXTRAS")
+    WAITING="Loading DOOM..."
+
+    # Display controls (single LOG for faster rendering)
+    LOG "$CHOICE
 
 D-pad=Move  Red=Fire  Power=Weapon
 Green+Up=Use  Green+L/R=Strafe
@@ -36,11 +221,12 @@ Green+Pwr=Save  Red+Pwr=Load
 Red+Green=Menu
 
 Press any button to start..."
-WAIT_FOR_INPUT >/dev/null 2>&1
+    WAIT_FOR_INPUT >/dev/null 2>&1
+fi
 
 # Firmware that cannot hand its screen over takes a few seconds to stop its
 # program: a spinner for that time (it goes with the program)
-command -v UI_TAKEOVER >/dev/null 2>&1 || START_SPINNER "Loading DOOM..." >/dev/null 2>&1
+command -v UI_TAKEOVER >/dev/null 2>&1 || START_SPINNER "$WAITING" >/dev/null 2>&1
 
 # >>> the screen, the buttons and the buzzer go to the game (tools/pager-lib.sh) >>>
 # Firmware 1.1.2 and later hand the screen and the buttons to a payload
@@ -98,11 +284,27 @@ else
 fi
 sleep 0.5
 # <<< from here on the Pager gets them back however this ends <<<
-# Run DOOM. Sound effects and music play through the buzzer. What is
-# changed on the game's "Pager extras" page (Options) is kept in
-# extras.cfg, for this payload and the WAD payloads alike.
-./doomgeneric -iwad "$WAD_FILE" -features "$PAYLOAD_DIR/extras.cfg" >"$GAME_LOG" 2>&1
+# The Pager's own program dims the screen when no button has been pressed
+# for a while, and later switches it off (dim_timeout and lcd_timeout of
+# its settings). Under a takeover it is still running and sees no buttons:
+# the game has them. So while the game runs the light is put back if it
+# changes. (Whether the firmware does dim a screen it has lent has not
+# been seen yet; if it does not, this does nothing.)
+BL=/sys/class/backlight/backlight_pwm
+KEEPER=
+if [ "$TOOK" = ui ] && [ -r "$BL/brightness" ]; then
+    BRIGHT=$(cat "$BL/brightness")
+    ( while sleep 2 && kill -0 $$ 2>/dev/null; do
+          [ "$(cat "$BL/brightness")" = "$BRIGHT" ] || echo "$BRIGHT" > "$BL/brightness"
+          [ "$(cat "$BL/bl_power" 2>/dev/null)" = 0 ] || echo 0 > "$BL/bl_power"
+      done ) >/dev/null 2>&1 &
+    KEEPER=$!
+fi
+
+# Run DOOM. Sound effects and music play through the buzzer.
+"$ENGINE" "${ARGS[@]}" $LOOK >"$GAME_LOG" 2>&1
 RC=$?
+[ -n "$KEEPER" ] && kill "$KEEPER" 2>/dev/null
 
 HOW=$TOOK
 restore
