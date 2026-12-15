@@ -777,10 +777,19 @@ payload_case("payload-pick-addon", "an add-on: its game's WAD and its own, and s
              any_order=("bluetoothd start", "LOG DOOM exited."),
              engine="-iwad {out}/home/wads/doom.wad -merge {out}/home/wads/sigil2.wad "
                     "-savedir {out}/home/saves/sigil2 -features {out}/home/extras.cfg " + LOOK_ARGS)
-payload_case("payload-last", "the game played last is the one the list comes up with",
-             files=WADS, last="No Rest for the Living",
-             expect=(LIST_ALL + " No Rest for the Living", "LOG No Rest for the Living", "WAIT_FOR_INPUT") + AFTER_UI,
-             any_order=("bluetoothd start", "LOG DOOM exited."),
+# (The Pager shows the option the list comes up on, the one named last, on
+# top of the list: so that is always the first, and the list is seen in
+# its order. The game played last is what starts where there is no list.)
+payload_case("payload-list-order", "the list comes up on its first entry, whatever was played last",
+             files=WADS, last="Plutonia",
+             expect=(LIST_ALL + " DOOM (Shareware)", "LOG DOOM (Shareware)", "WAIT_FOR_INPUT") + AFTER_UI,
+             any_order=("bluetoothd start", "LOG DOOM exited."), engine=SHAREWARE_GAME)
+payload_case("payload-last", "firmware before 1.0.8, no list: the game played last is started",
+             firmware="old", files=WADS, last="No Rest for the Living",
+             expect=("LOG No Rest for the Living", "WAIT_FOR_INPUT", "START_SPINNER Loading DOOM...", "bluetoothd stop",
+                     "php8-fpm stop", "nginx stop", "pineapplepager stop", "pineapd stop", "doomgeneric -iwad"),
+             any_order=("php8-fpm start", "nginx start", "pineapplepager start", "pineapd start", "bluetoothd start",
+                        "LOG DOOM exited. Press any button...", "WAIT_FOR_INPUT"),
              engine="-iwad {out}/home/wads/DOOM2.WAD -file {out}/home/wads/nerve.wad -savedir {out}/home/saves/nerve -features")
 # A WAD nobody has heard of, under its file's name: by itself if it is an
 # IWAD, otherwise on the game its maps are for.
@@ -790,7 +799,7 @@ UNKNOWN = (("home/wads/doom2.wad", "IWAD", ""), ("home/wads/Anymaps.wad", "PWAD"
            ("home/wads/owngame.wad", "IWAD", "MAP01 THINGS"),
            ("home/wads/e1remix.wad", "PWAD", "E1M1 THINGS", "plays like MAP01 of the other game"))
 LIST_UNKNOWN = ("LIST_PICKER DOOM Anymaps DOOM (Shareware) DOOM II e1remix owngame " + DEATHMATCH
-                + " DOOM (Shareware)")
+                + " Anymaps")
 payload_case("payload-any-wad", "a WAD nobody has heard of, with maps for DOOM II: on doom2.wad, saves of its own",
              files=UNKNOWN, pick="Anymaps",
              expect=(LIST_UNKNOWN, "LOG Anymaps", "WAIT_FOR_INPUT") + AFTER_UI,
@@ -809,7 +818,7 @@ payload_case("payload-any-iwad", "... a game of its own",
              engine="-iwad {out}/home/wads/owngame.wad -savedir {out}/home/saves/owngame -features")
 payload_case("payload-needs", "a WAD whose game is not here is in the list all the same, and says what it needs",
              files=(("home/wads/Anymaps.wad", "PWAD", "MAP01 THINGS"),), pick="Anymaps",
-             expect=("LIST_PICKER DOOM Anymaps DOOM (Shareware) " + DEATHMATCH + " DOOM (Shareware)",
+             expect=("LIST_PICKER DOOM Anymaps DOOM (Shareware) " + DEATHMATCH + " Anymaps",
                      "LOG red ERROR: Anymaps needs doom2.wad, which is not in wads/",
                      "ERROR_DIALOG DOOM: Anymaps needs doom2.wad, which is not in wads/"))
 # What a WAD is called in the list: what it says itself (GAMECONF, which
@@ -824,7 +833,7 @@ NAMED = (("home/wads/doom.wad", "IWAD", ""), ("home/wads/doom2.wad", "IWAD", "")
          ("home/wads/sunlust.wad", "PWAD", "MAP01 THINGS"),
          ("home/wads/textures.wad", "PWAD", "TX_START WALL1 TX_END"))
 LIST_NAMED = ("LIST_PICKER DOOM Arrival Arrival (b-side) DOOM (Shareware) DOOM II Freedoom: Phase 2 "
-              "Sunlust textures (no maps) The Ultimate DOOM " + DEATHMATCH + " DOOM (Shareware)")
+              "Sunlust textures (no maps) The Ultimate DOOM " + DEATHMATCH + " Arrival")
 payload_case("payload-named", "a well-known WAD is in the list under its name, and keeps its file's name for its saves",
              files=NAMED, pick="Sunlust",
              expect=(LIST_NAMED, "LOG Sunlust", "WAIT_FOR_INPUT") + AFTER_UI,

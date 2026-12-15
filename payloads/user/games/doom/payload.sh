@@ -309,8 +309,8 @@ DEATHMATCH="Deathmatch (online)"
 
 # ---- which one -----------------------------------------------------------
 
-# the one played last is where the list opens; the first time, the game
-# that is always there
+# Without a list to pick from: the one played last; the first time, the
+# game that is always there
 LAST_FILE="$PAYLOAD_DIR/last-game"
 CHOICE=${LABELS[0]}
 [ -n "$SHAREWARE" ] && CHOICE="DOOM (Shareware)"
@@ -318,8 +318,11 @@ LAST=$(cat "$LAST_FILE" 2>/dev/null)
 for L in "${LABELS[@]}"; do [ "$L" = "$LAST" ] && CHOICE=$L; done
 
 if [ ${#LABELS[@]} -gt 1 ] && command -v LIST_PICKER >/dev/null 2>&1; then
-    # (backed out of the list: nothing is started)
-    PICKED=$(LIST_PICKER "DOOM" "${LABELS[@]}" "$CHOICE") || exit 0
+    # (The option named last is the one the picker comes up on, and the
+    # Pager shows that one on top of the list, whatever its place: seen on
+    # firmware 2.1.0 with the game played last. So it is the first, and
+    # the list is seen in its order. Backed out of: nothing is started.)
+    PICKED=$(LIST_PICKER "DOOM" "${LABELS[@]}" "${LABELS[0]}") || exit 0
     for L in "${LABELS[@]}"; do [ "$L" = "$PICKED" ] && CHOICE=$L; done
 fi
 echo "$CHOICE" > "$LAST_FILE" 2>/dev/null
