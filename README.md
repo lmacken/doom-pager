@@ -9,8 +9,11 @@ Play the classic 1993 FPS on your [WiFi Pineapple Pager](https://shop.hak5.org/p
 
 ## Features
 
+![A Cyberdemon and a pack of arch-viles in Plutonia](img/cyberdemon-plutonia.png)
+
 | | |
 |:---:|:---:|
+| ![Firing the BFG at cacodemons in No Rest for the Living](img/nerve-map06.png) | ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) |
 | ![DOOM with the HUD](img/native-hud.png) | ![The crosshair](img/native-crosshair.png) |
 | ![A cacodemon in DOOM II](img/doom2-cacodemon.png) | ![A lost soul in SIGIL II](img/sigil2-e6m8.png) |
 
