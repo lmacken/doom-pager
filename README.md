@@ -9,12 +9,10 @@ Play the classic 1993 FPS on your [WiFi Pineapple Pager](https://shop.hak5.org/p
 
 ## Features
 
-![A Cyberdemon and a pack of arch-viles in Plutonia](img/cyberdemon-plutonia.png)
-
 | | |
 |:---:|:---:|
-| ![Firing the BFG at cacodemons in No Rest for the Living](img/nerve-map06.png) | ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) |
-| ![DOOM with the HUD](img/native-hud.png) | ![The crosshair](img/native-crosshair.png) |
+| ![A Cyberdemon and a pack of arch-viles in Plutonia](img/cyberdemon-plutonia.png) | ![Firing the BFG at cacodemons in No Rest for the Living](img/nerve-map06.png) |
+| ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) | ![DOOM with the HUD](img/native-hud.png) |
 | ![A cacodemon in DOOM II](img/doom2-cacodemon.png) | ![A lost soul in SIGIL II](img/sigil2-e6m8.png) |
 
 - 🖥️ **A sharp, full-screen picture** at the panel's own 480×222, at about 25 frames a second
@@ -50,10 +48,6 @@ scp doom2.wad sigil.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
 
 They appear in the list the next time you start DOOM.
 
-| | |
-|:---:|:---:|
-| ![The list of games on the Pager](img/wad-chooser.png) | ![SIGIL II in the episode menu](img/sigil2-episodes.png) |
-
 | Game | File | Also needs |
 |------|------|------------|
 | [DOOM Shareware](https://doomwiki.org/wiki/DOOM1.WAD) | `doom1.wad` (included) | |
@@ -68,7 +62,7 @@ They appear in the list the next time you start DOOM.
 
 | | | |
 |:---:|:---:|:---:|
-| ![DOOM Shareware](img/title-doom1.png) | ![The Ultimate DOOM](img/title-doom.png) | ![DOOM II](img/title-doom2.png) |
+| ![The list of games on the Pager](img/wad-chooser.png) | ![DOOM](img/title-doom1.png) | ![DOOM II](img/title-doom2.png) |
 | ![TNT: Evilution](img/title-tnt.png) | ![The Plutonia Experiment](img/title-plutonia.png) | ![SIGIL](img/title-sigil.png) |
 | ![SIGIL II](img/title-sigil2.png) | ![No Rest for the Living](img/title-nerve.png) | ![Master Levels](img/title-masterlevels.png) |
 
@@ -101,7 +95,7 @@ These settings are in the game's menu, under **Options → Pager extras**. Your 
 
 | | |
 |:---:|:---:|
-| ![The Pager extras page](img/pager-extras.png) | ![The classic status bar](img/native-statusbar.png) |
+| ![The Pager extras page](img/pager-extras.png) | ![The crosshair](img/native-crosshair.png) |
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
