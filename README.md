@@ -12,7 +12,7 @@ Play the classic 1993 FPS on your [WiFi Pineapple Pager](https://shop.hak5.org/p
 | | |
 |:---:|:---:|
 | ![DOOM with the HUD](img/native-hud.png) | ![The crosshair](img/native-crosshair.png) |
-| ![SIGIL II, E6M2](img/sigil2-e6m2.png) | ![SIGIL II, E6M3](img/sigil2-e6m3.png) |
+| ![A cacodemon in DOOM II](img/doom2-cacodemon.png) | ![A lost soul in SIGIL II](img/sigil2-e6m8.png) |
 
 - 🖥️ **A sharp, full-screen picture** at the panel's own 480×222, at about 25 frames a second
 - 💡 **Smooth lighting**, see-through fireballs, and lamps that stay bright in the dark
@@ -62,6 +62,12 @@ They appear in the list the next time you start DOOM.
 | [SIGIL II](https://doomwiki.org/wiki/SIGIL_II) (Episode 6) | `sigil2.wad` | `doom.wad` |
 | [No Rest for the Living](https://doomwiki.org/wiki/No_Rest_for_the_Living) | `nerve.wad` | `doom2.wad` |
 | [Master Levels](https://doomwiki.org/wiki/Master_Levels_for_Doom_II) | `masterlevels.wad` | `doom2.wad` |
+
+| | | |
+|:---:|:---:|:---:|
+| ![DOOM Shareware](img/title-doom1.png) | ![The Ultimate DOOM](img/title-doom.png) | ![DOOM II](img/title-doom2.png) |
+| ![TNT: Evilution](img/title-tnt.png) | ![The Plutonia Experiment](img/title-plutonia.png) | ![SIGIL](img/title-sigil.png) |
+| ![SIGIL II](img/title-sigil2.png) | ![No Rest for the Living](img/title-nerve.png) | ![Master Levels](img/title-masterlevels.png) |
 
 SIGIL and SIGIL II also work under their release names, such as `SIGIL_V1_23.wad`. Use the regular file, not the `COMPAT` one.
 
