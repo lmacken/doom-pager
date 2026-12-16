@@ -9,18 +9,18 @@ Play the classic 1993 FPS on your [WiFi Pineapple Pager](https://shop.hak5.org/p
 
 ## Features
 
-| | |
-|:---:|:---:|
-| ![A Cyberdemon and a pack of arch-viles in Plutonia](img/cyberdemon-plutonia.png) | ![Firing the BFG at cacodemons in No Rest for the Living](img/nerve-map06.png) |
-| ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) | ![DOOM with the HUD](img/native-hud.png) |
-| ![A cacodemon in DOOM II](img/doom2-cacodemon.png) | ![A lost soul in SIGIL II](img/sigil2-e6m8.png) |
-
 - 🖥️ **A sharp, full-screen picture** at the panel's own 480×222, at about 25 frames a second
 - 💡 **Smooth lighting**, see-through fireballs, and lamps that stay bright in the dark
 - 🔊 **Sound effects and music** through the Pager's buzzer
 - 📂 **Your own WADs**: the full games, the official add-ons, SIGIL and many more
 - 🌐 **Online deathmatch** against other Pagers and desktop players
 - 🎮 **Made for the Pager**: doors that open as you walk up to them, autosave, vibration and D-pad lights
+
+| | |
+|:---:|:---:|
+| ![A Cyberdemon and a pack of arch-viles in Plutonia](img/cyberdemon-plutonia.png) | ![Firing the BFG at cacodemons in No Rest for the Living](img/nerve-map06.png) |
+| ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) | ![DOOM with the HUD](img/native-hud.png) |
+| ![A cacodemon in DOOM II](img/doom2-cacodemon.png) | ![A lost soul in SIGIL II](img/sigil2-e6m8.png) |
 
 ## Install
 
