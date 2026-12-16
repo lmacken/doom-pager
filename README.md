@@ -43,7 +43,7 @@ Pager firmware **2.1.0 or later** is recommended. Older versions have no sound a
 Copy your own, legally obtained WAD files into the payload's `wads/` folder on the Pager:
 
 ```bash
-scp doom2.wad sigil.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
+scp doom.wad sigil.wad root@172.16.52.1:/root/payloads/user/games/doom/wads/
 ```
 
 They appear in the list the next time you start DOOM.
