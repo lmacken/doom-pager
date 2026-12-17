@@ -19,7 +19,7 @@ Play the classic 1993 FPS on your [WiFi Pineapple Pager](https://shop.hak5.org/p
 | | |
 |:---:|:---:|
 | ![A Cyberdemon and a pack of arch-viles in Plutonia](img/cyberdemon-plutonia.png) | ![Firing the BFG at cacodemons in No Rest for the Living](img/nerve-map06.png) |
-| ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) | ![DOOM with the HUD](img/native-hud.png) |
+| ![The plasma gun under the galaxy sky in TNT: Evilution](img/tnt-map20.png) | ![A deathmatch duel in DOOM II](img/deathmatch-dead-simple.png) |
 | ![A cacodemon in DOOM II](img/doom2-cacodemon.png) | ![A lost soul in SIGIL II](img/sigil2-e6m8.png) |
 
 ## Install
@@ -117,8 +117,8 @@ With the Pager connected to the internet, start **DOOM** and pick **Deathmatch (
 
 | | |
 |:---:|:---:|
-| ![An opponent in deathmatch](img/deathmatch-duel.png) | ![Three opponents at once](img/deathmatch-four.png) |
 | ![How to find a match](img/deathmatch-list.png) | ![Server browser](img/pager-lobby-browser.png) |
+| ![An opponent in deathmatch](img/deathmatch-duel.png) | ![Three opponents at once](img/deathmatch-four.png) |
 
 - **Find a match** joins the best available server
 - **Browse servers** lets you choose one
