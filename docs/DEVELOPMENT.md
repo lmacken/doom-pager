@@ -40,7 +40,7 @@ You can pass settings to a build:
 
 ## Testing
 
-`./build.sh test` plays the engine under emulation and compares the results with recorded pictures and checksums. It also fails if a frame needs 2 % more instructions than before. The quick set has 189 cases and takes about half a minute once everything is built. `./build.sh test --full` runs 409 cases, including every map of the eight supported WAD sets. See [tests/README.md](../tests/README.md) for details.
+`./build.sh test` plays the engine under emulation and compares the results with recorded pictures and checksums. It also fails if a frame needs 2 % more instructions than before. The quick set has 192 cases and takes about half a minute once everything is built. `./build.sh test --full` runs 412 cases, including every map of the eight supported WAD sets. See [tests/README.md](../tests/README.md) for details.
 
 GitHub Actions runs the quick set, with and without the address sanitizer, on every pull request and on every push to a branch other than `main`. Commercial WADs are never uploaded, so the cases that need them run only on your own computer.
 

@@ -36,7 +36,7 @@ On the Pager, open **Payloads → Games → DOOM**. The shareware game is includ
 
 Pager firmware **2.1.0 or later** is recommended. Older versions have no sound and a lower frame rate.
 
-> You can also install DOOM from the Pager itself: run the `Pull Payload PR` payload and enter PR `130`. That pull request still contains the older v6.0.
+> You can also install DOOM from the Pager itself: run the `Pull Payload PR` payload and enter PR `130`.
 
 ## Add Your WADs
 
