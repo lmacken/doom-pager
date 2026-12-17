@@ -81,6 +81,7 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 
 ### Fixed
 
+- **Items come back in deathmatch.** The Pager that started a game told the server "deathmatch" whatever the payload asked for, so `-altdeath` did nothing: what was picked up stayed gone, and weapons stayed on the floor. Now a weapon or an item returns 30 seconds after it was taken.
 - `-playdemo` ended in "W_GetNumForName: ... not found" when the demo was over, and `-timedemo` worked only by luck.
 - A saved game that could not be written whole, on a full card, no longer takes the place of a good one.
 - One visplane too many wrote past the end of its table in `R_CheckPlane`. It stops the game with a message now, as `R_FindPlane` did.
@@ -137,21 +138,21 @@ The binary is 960 KB (v6.0: 724 KB). Of the difference, the DEHACKED reader is 4
 
 ### Credits
 
-This port stands on other people's engines. What was taken as code keeps its authors' notices in the files; all of it is GPL-2.0 or later, as is everything here.
+This port stands on other people's engines. What was taken as code keeps its authors' notices in the files. All of it is under the GNU GPL, version 2, and so is everything here; nearly every file adds "or any later version", the ones written for this port included.
 
 Code:
 
 - **id Software**: DOOM, in the source released in 1997.
-- **[Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom)** (Simon Howard and its contributors): the engine underneath. For this release also its DEHACKED reader, its WAD merging (`-merge`), and its OPL music player with the chip it played on then, the DBOPL emulator of **[DOSBox](https://www.dosbox.com/)**. Deathmatch speaks its network protocol, so desktop players join with Chocolate Doom itself. Inside it, the MUS converter is Ben Ryves's, and the emulation of DOOM's overruns is Andrey Budko's, from PrBoom+.
+- **[Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom)** (Simon Howard and its contributors): the engine underneath. For this release also its DEHACKED reader, its WAD merging (`-merge`), and its OPL music player with the chip it played on then, the DBOPL emulator of **[DOSBox](https://www.dosbox.com/)**. Deathmatch is its network code, cut down to the client and put on plain sockets (`net_*.c`), and speaks its protocol, so desktop players join with Chocolate Doom itself. The PC speaker's tones are its as well. Inside it, the MUS converter is Ben Ryves's, and the emulation of DOOM's overruns is Andrey Budko's, from PrBoom+.
 - **[doomgeneric](https://github.com/ozkl/doomgeneric)** (ozkl): Chocolate Doom's game with the platform taken out, so that a port is a handful of functions; its Linux console backend (Techflash) is what the Pager's display, buttons and frame thread grew from.
 - **[Crispy Doom](https://github.com/fabiangreffrath/crispy-doom)** (Fabian Greffrath and its contributors), more than any other:
-  - motion between game tics: the view, things, the weapon, moving floors and ceilings, scrolling walls (its interpolation, marked [AM] there), ported;
+  - motion between game tics: the view, things, the weapon, moving floors and ceilings, scrolling walls, ported. Most of it is the work of Lexi Mayfield (LexiMax), whose comments are marked [AM] there;
   - Episodes 5 and 6 for SIGIL and SIGIL II, and No Rest for the Living as a game of its own: their rules, names, par times and endings;
   - the BEX half of the DEHACKED reader: par times, code pointers, strings, the names of the flags;
-  - the brightmaps: its colour tables and its list of 86 wall textures, taken as they are (`r_bmaps.c`), which it has from Doom Retro;
+  - the brightmaps: its colour tables and its list of 86 wall textures, taken as they are (`r_bmaps.c`), which it adapted from Doom Retro and publishes under the GPL, version 2 or later;
   - and, written again here after it: which things are see-through and by what rule, the HUD drawn straight over the view (its "Crispy HUD"), the edges of the wide status bar, the fine steps of light across a floor (its smooth lighting), and "A secret is revealed!", which Woof says too.
 - **[Woof](https://github.com/fabiangreffrath/woof)** (Roman Fomin, Fabian Greffrath and its contributors): what an entry of UMAPINFO means and what its silence means, and the table of thing names for boss actions (`g_umapinfo.c`), which goes back to the first implementation, PrBoom+um by Christoph Oelckers.
-- **[Doom Retro](https://github.com/bradharding/doomretro)** (Brad Harding): where the brightmap tables come from.
+- **[Doom Retro](https://github.com/bradharding/doomretro)** (Brad Harding): where the brightmap tables come from, by way of Crispy Doom. Doom Retro itself is under version 3 of the GPL or later; nothing was taken from it directly.
 
 Ideas, read in their source and written again here:
 

@@ -6,6 +6,18 @@
  *   alsa_probe RATE CH FMT [HZ]
  *                         open with those params (FMT: u8|s16) and play a
  *                         1 s tone at HZ (default 2700), reporting timing
+ *
+ * Copyright(C) 2026 Luke Macken
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
  */
 #include <stdio.h>
 #include <stdlib.h>

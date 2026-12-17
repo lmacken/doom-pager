@@ -117,6 +117,7 @@ With the Pager connected to the internet, start **DOOM** and pick **Deathmatch (
 
 | | |
 |:---:|:---:|
+| ![An opponent in deathmatch](img/deathmatch-duel.png) | ![Three opponents at once](img/deathmatch-four.png) |
 | ![How to find a match](img/deathmatch-list.png) | ![Server browser](img/pager-lobby-browser.png) |
 
 - **Find a match** joins the best available server
@@ -141,6 +142,8 @@ You don't need this to play. On Linux, this builds the engine and copies it to t
 
 ## Credits and License
 
-Built on [id Software's DOOM](https://github.com/id-Software/DOOM), [doomgeneric](https://github.com/ozkl/doomgeneric), [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom) (with DOSBox's OPL emulator), [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) and [Woof](https://github.com/fabiangreffrath/woof), all GPL-2.0. The brightmap tables come from [Doom Retro](https://github.com/bradharding/doomretro). The changelog's [Credits](CHANGELOG.md#credits) say what was taken from each.
+Built on [id Software's DOOM](https://github.com/id-Software/DOOM), [doomgeneric](https://github.com/ozkl/doomgeneric), [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom) (with DOSBox's OPL emulator), [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) and [Woof](https://github.com/fabiangreffrath/woof). The brightmap tables were made for [Doom Retro](https://github.com/bradharding/doomretro) and come from Crispy Doom. The changelog's [Credits](CHANGELOG.md#credits) say what was taken from each, and who wrote it.
+
+The engine, the payload and the tools are free software under the [GNU GPL, version 2](LICENSE).
 
 `doom1.wad` is the shareware version of DOOM, which may be freely distributed.
