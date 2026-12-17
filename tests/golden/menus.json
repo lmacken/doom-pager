@@ -9,7 +9,7 @@
   "175 773833329b215363 2fc1c738c31174b2",
   "210 2faa91efd73e253b ff7984a8ee00d4c6",
   "245 f83ce8092c701630 fe58dfba5a5f74df",
-  "280 1703a1ac863d3ac8 dad3a34ff0c1f416"
+  "280 1703a1ac863d3ac8 0a2eb269bc2bccda"
  ],
  "stats": {
   "frames": 334,
@@ -24,7 +24,7 @@
   "vissprites_limit": 512,
   "openings_left": 60371,
   "things": 92,
-  "zone_free": 7632196,
+  "zone_free": 7614748,
   "zone_free_limit": 8388608
  },
  "frames": {
@@ -37,7 +37,7 @@
   "00166": "8fd2ff02a4f107dddb2a798b3407e7a29bf1eeaf0fcc94c98875e6cc04254e71",
   "00176": "c41d3673518485d4d263b41c2656d15183927e9cd9b7ad75d2bcd0baaa4df88c",
   "00196": "85049ca4855e90fe383e9d96bf094743fdbf1760e9c16e407b43a340b9090dea",
-  "00256": "ce57034e7c878b99dde1223a95704a28a9811a1428371a7bb4b962cd9686b66b",
+  "00256": "f92eee62263a1e78a3d9dff3815742867ac8f5dfca2cae899081a0a9d19943a1",
   "00276": "99b54ca86610a9313c47aec51afb81d44b8a9a6f92f42800bd1a4075721474ec"
  }
 }

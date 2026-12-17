@@ -36,7 +36,7 @@ A new page of the Options menu, "Pager extras", for playing with a D-pad and two
 |---|---|---|
 | Always run (`-alwaysrun`) | Run without a run key | off |
 | Auto use (`-autouse`) | Opens the door, or presses the switch, that the player walks up to. Never an exit, never a door without its key | on |
-| Autosave (`-autosave`) | Saves each level as it starts, in a slot of its own. Dying goes back to the last save of that level instead of to its start with a pistol | on |
+| Autosave (`-autosave`) | Saves each level as it starts, in a slot of its own that the Save menu does not have. Dying goes back to the last save of that level instead of to its start with a pistol. The last row of the Load menu goes on from it after quitting | on |
 | Secret message (`-secrets`) | "A SECRET IS REVEALED!" when one is found. DOOM itself says nothing | on |
 | Crosshair (`-crosshair`) | Off, on, or "target": red while a shot would hit | off |
 | Status bar (`-statusbar`) | The HUD, DOOM's status bar across the width, or the bar at its own size | HUD |

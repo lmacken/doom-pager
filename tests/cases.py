@@ -18,14 +18,14 @@ import subprocess
 import sys
 import time
 
-from harness import Case, ROOT
+from harness import Case, ROOT, played_before
 import wadpatch
 import musmidi
 import png
 
 UP, DOWN, LEFT, RIGHT = 173, 175, 172, 174
 USE, FIRE, ESC, ENTER, TAB = 162, 163, 27, 13, 9
-F1, F2, F3, F4, F5, F7, F8, F11 = 187, 188, 189, 190, 191, 193, 194, 215
+F1, F2, F3, F4, F5, F6, F7, F8, F11 = 187, 188, 189, 190, 191, 192, 193, 194, 215
 MINUS, EQUALS, PAUSE, BACKSPACE = 45, 61, 255, 127
 
 GROUPS = {
@@ -430,6 +430,33 @@ def has_save(slot, where=None):
             return [f"no save in slot {slot}"]
         if where and found != [where]:
             return [f"save of slot {slot} in {found}, expected in {where}"]
+    return check
+
+
+def fill_slots(out):
+    """The save in slot 1 in the other five as well, and a copy of all six to compare with."""
+    save = (out / "saves/doomsav0.dsg").read_bytes()
+    (out / "kept").mkdir()
+    for slot in range(6):
+        for folder in (out / "saves", out / "kept"):
+            (folder / f"doomsav{slot}.dsg").write_bytes(f"MINE {slot + 1}".encode().ljust(24, b"\0") + save[24:])
+
+
+def slots(autosave, written=()):
+    """The player's own saves are as they were but for these slots; the autosave is of this map."""
+    def check(run):
+        bad, saves, kept = [], run.dir / "saves", run.dir / "kept"
+        for slot in range(6):
+            same = (saves / f"doomsav{slot}.dsg").read_bytes() == (kept / f"doomsav{slot}.dsg").read_bytes()
+            if same == (slot in written):
+                bad.append(f"the player's slot {slot + 1} was " + ("not written" if same else "written over"))
+        files = sorted(p.name for p in saves.glob("*.dsg"))
+        if files != [f"doomsav{n}.dsg" for n in (0, 1, 2, 3, 4, 5, 9)]:
+            bad.append(f"saves found: {files}")
+        name = (saves / "doomsav9.dsg").read_bytes()[:24].rstrip(b"\0").decode()
+        if name != f"AUTOSAVE {autosave}":
+            bad.append(f"the autosave is called {name!r}, expected of {autosave}")
+        return bad
     return check
 
 
@@ -1027,6 +1054,30 @@ case("autosave-stale", "play",
      tics=1160, keyframes=(85,),
      check=all_of(back_at_start(E1M5_START, (1100,)), visited(1, 5, 5)),
      doc="... and an autosave left from another level is not loaded")
+# After quitting: the last row of the Load menu. First a game with a save in
+# slot 1 and an autosave of E1M5; the other slots are filled for it. Then,
+# from the title: the menu, Load Game, up from slot 1 round to the last row.
+AUTOSAVED_E1M5 = played_before(
+    "-savedir {out}/saves -warp 1 1 -autosave 1 "
+    + keys((40, F2), (46, ENTER), (52, ENTER), *IDCLEV15) + f" {PLAIN}", 220, fill_slots)
+RESUME = [(40, ESC), (46, DOWN), (52, DOWN), (58, ENTER), (70, UP), (82, ENTER)]
+case("autosave-resume", "play",
+     "-savedir {out}/saves -trace -autosave 1 " + keys(*RESUME) + f" {PLAIN}",
+     tics=160, setup=AUTOSAVED_E1M5, keyframes=(76, 150),
+     check=all_of(visited(5), back_at_start(E1M5_START, (82,)), slots("E1M5")),
+     doc="after quitting, the autosave from the Load menu: the level it was made in, and no save written")
+# ... and on: the next level saves itself, and the first quicksave asks for
+# a slot, where up from slot 1 is slot 6 and not the autosave
+case("autosave-own-slot", "play",
+     "-savedir {out}/saves -trace -autosave 1 "
+     + keys(*RESUME, *typed(160, "idclev16"), (280, F6), (290, UP), (300, ENTER), (310, ENTER), (340, F6))
+     + f" {PLAIN}",
+     tics=400, setup=AUTOSAVED_E1M5, keyframes=(296,),
+     check=all_of(visited(5, 6), slots("E1M6", written=(5,))),
+     doc="... the next level's autosave and a quicksave: only the slot the player picked is written")
+case("autosave-none", "play", "-autosave 1 " + keys(*RESUME) + f" {PLAIN}",
+     tics=120, hash=0, golden=False, check=visited(),
+     doc="... and with no autosave there, that row does nothing")
 
 # Options, Pager extras, up to the last row, Music: through the setups to the
 # right, one back, on with Select, on to the last, round past it to none,

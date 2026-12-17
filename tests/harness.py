@@ -360,6 +360,23 @@ def command(case, out, recipes):
     return argv
 
 
+def played_before(args, tics, then=None):
+    """
+    A setup: a game played and left in the run's folder before the case's own
+    run, which finds what it saved. then(out) looks at it or adds to it.
+    """
+    def setup(out):
+        first = Case("before", "play", args, tics=tics, hash=0, stats=False)
+        with open(out / "before.txt", "wb") as log:
+            rc = podman(command(first, out, {}), cwd=out, stdout=log, stderr=log,
+                        stdin=subprocess.DEVNULL).returncode
+        if rc:
+            raise RuntimeError(f"the game played first ended with {rc}: {out}/before.txt")
+        if then:
+            then(out)
+    return setup
+
+
 def run_case(case, recipes):
     out = OUT / case.name
     if out.exists():

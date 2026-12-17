@@ -101,7 +101,7 @@ These settings are in the game's menu, under **Options → Pager extras**. Your 
 |---------|--------------|---------|
 | Always run | You always run instead of walking | Off |
 | Auto use | Opens doors and presses switches as you walk up to them, except exits | On |
-| Autosave | Saves at the start of each level. If you die, you go back to your last save in that level | On |
+| Autosave | Saves at the start of each level, apart from your own saves. If you die, you go back to your last save in that level. To continue after quitting, choose the last entry in **Load Game** | On |
 | Secret message | Tells you when you find a secret | On |
 | Crosshair | Off, On, or Target, which turns red when a shot would hit | Off |
 | Status bar | The HUD, or DOOM's classic status bar in one of two sizes | HUD |
