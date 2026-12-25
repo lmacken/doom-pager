@@ -7,6 +7,8 @@ Play the classic 1993 FPS on your [WiFi Pineapple Pager](https://shop.hak5.org/p
 
 **[Install](#install)** · **[Add your WADs](#add-your-wads)** · **[Controls](#controls)** · **[Pager extras](#pager-extras)** · **[Deathmatch](#multiplayer-deathmatch)** · **[Build](#build-from-source)** · **[Changelog](CHANGELOG.md)**
 
+[![tests](https://github.com/lmacken/doom-pager/actions/workflows/tests.yml/badge.svg?branch=ci-staging)](https://github.com/lmacken/doom-pager/actions/workflows/tests.yml)
+
 ## Features
 
 - 🖥️ **A sharp, full-screen picture** at the panel's own 480×222, at about 25 frames a second
